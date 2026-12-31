@@ -8,11 +8,13 @@ import 'screens/hearing_test_screen.dart';
 import 'screens/listening_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/onboarding_screen.dart';
+import 'screens/profiles_screen.dart';
 import 'screens/register_screen.dart';
 import 'screens/settings_screen.dart';
 import 'screens/splash_screen.dart';
 import 'screens/tv_mode_screen.dart';
 import 'services/auth_service.dart';
+import 'services/mode_settings_store.dart';
 import 'theme/app_theme.dart';
 import 'widgets/app_components.dart';
 
@@ -26,7 +28,7 @@ class RainWaterApp extends StatefulWidget {
   State<RainWaterApp> createState() => _RainWaterAppState();
 }
 
-enum _AppFlow { splash, onboarding, login, register, tvMode, crowdMode, home }
+enum _AppFlow { splash, onboarding, login, register, tvMode, crowdMode, profiles, home }
 
 class _RainWaterAppState extends State<RainWaterApp> {
   static const int _homeIndex = 0;
@@ -36,6 +38,7 @@ class _RainWaterAppState extends State<RainWaterApp> {
   static const int _settingsIndex = 4;
 
   final AuthService _authService = AuthService();
+  final ModeSettingsStore _modeSettingsStore = ModeSettingsStore();
   ThemeMode _themeMode = ThemeMode.system;
   int _selectedIndex = _homeIndex;
   final List<int> _tabHistory = [_homeIndex];
@@ -190,6 +193,7 @@ class _RainWaterAppState extends State<RainWaterApp> {
         onOpenModes: () => _selectTab(_listeningIndex),
         onOpenTvMode: () => setState(() => _flow = _AppFlow.tvMode),
         onOpenCrowdMode: () => setState(() => _flow = _AppFlow.crowdMode),
+        onOpenAudioProfiles: () => setState(() => _flow = _AppFlow.profiles),
         onOpenProfile: () => _selectTab(_profileIndex),
         onOpenSettings: () => _selectTab(_settingsIndex),
         userName: _currentUser?.name,
@@ -199,6 +203,7 @@ class _RainWaterAppState extends State<RainWaterApp> {
         onBack: backCallback,
         selectedMode: _activeMode,
         onModeChanged: (mode) => setState(() => _activeMode = mode),
+        modeSettingsStore: _modeSettingsStore,
       ),
       HearingTestScreen(onBack: backCallback),
       profilePage,
@@ -227,10 +232,16 @@ class _RainWaterAppState extends State<RainWaterApp> {
       _AppFlow.tvMode => TvModeScreen(
           onBack: () => setState(() => _flow = _AppFlow.home),
           onProfileApplied: (profile) => setState(() => _activeMode = 'TV'),
+          modeSettingsStore: _modeSettingsStore,
         ),
       _AppFlow.crowdMode => CrowdModeScreen(
           onBack: () => setState(() => _flow = _AppFlow.home),
           onProfileApplied: (profile) => setState(() => _activeMode = 'Crowd'),
+          modeSettingsStore: _modeSettingsStore,
+        ),
+      _AppFlow.profiles => ProfilesScreen(
+          onBack: () => setState(() => _flow = _AppFlow.home),
+          onProfileSelected: (profile) => setState(() => _activeMode = profile.mode),
         ),
       _AppFlow.home => PopScope(
           canPop: !_canNavigateBack,

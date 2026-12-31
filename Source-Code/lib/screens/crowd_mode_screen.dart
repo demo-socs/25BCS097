@@ -5,29 +5,60 @@ import 'package:material_ui/material_ui.dart';
 import '../core/responsive.dart';
 import '../models/crowd_mode_profile.dart';
 import '../services/audio_capture_service.dart';
+import '../services/mode_settings_store.dart';
 import '../services/speech_amplifier.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_components.dart';
 
-/// Dedicated Crowd Mode module tuned for busy, noisy environments.
+/// Dedicated Crowd Mode module tuned for busy, noisy environments,
+/// with persistent saved settings connected to the audio engine.
 class CrowdModeScreen extends StatefulWidget {
   const CrowdModeScreen({
     super.key,
     this.onBack,
     this.onProfileApplied,
     this.captureService = const PlatformAudioCaptureService(),
+    this.modeSettingsStore,
   });
 
   final VoidCallback? onBack;
   final ValueChanged<CrowdModeProfile>? onProfileApplied;
   final AudioCaptureService captureService;
+  final ModeSettingsStore? modeSettingsStore;
 
   @override
   State<CrowdModeScreen> createState() => _CrowdModeScreenState();
 }
 
 class _CrowdModeScreenState extends State<CrowdModeScreen> {
+  late final ModeSettingsStore _store;
   CrowdModeProfile _profile = CrowdModeProfiles.cafe;
+
+  @override
+  void initState() {
+    super.initState();
+    _store = widget.modeSettingsStore ?? ModeSettingsStore();
+    unawaited(_restoreSaved());
+  }
+
+  Future<void> _restoreSaved() async {
+    final saved = await _store.load('crowd');
+    final matched = CrowdModeProfiles.all.firstWhere(
+      (p) => p.presetName == saved.presetName,
+      orElse: () => CrowdModeProfiles.cafe,
+    );
+    final restored = matched.copyWith(
+      amplification: saved.amplification,
+      noiseReduction: saved.noiseReduction,
+      ambientAttenuation: saved.ambientAttenuation,
+      limiterEnabled: saved.limiterEnabled,
+      speechFocus: saved.speechFocus,
+      windGuard: saved.windGuard,
+    );
+    if (!mounted) return;
+    setState(() => _profile = restored);
+    unawaited(saved.applyToEngine(widget.captureService));
+  }
 
   void _selectPreset(CrowdModeProfile preset) {
     setState(() => _profile = preset);
@@ -38,23 +69,15 @@ class _CrowdModeScreenState extends State<CrowdModeScreen> {
   }
 
   void _applyProfile() {
-    final effectiveNoise = (_profile.noiseReduction * 0.7 + _profile.ambientAttenuation * 0.3)
-        .clamp(0.0, 1.0);
-    unawaited(
-      widget.captureService.updateProcessingParams(
-        amplification: _profile.amplification,
-        noiseReduction: effectiveNoise,
-        limiterEnabled: _profile.limiterEnabled,
-        speechFocus: _profile.speechFocus,
-        mode: 'Crowd · ${_profile.presetName}',
-      ),
-    );
+    final settings = ModeEngineSettings.fromCrowdProfile(_profile);
+    unawaited(_store.save(settings));
+    unawaited(settings.applyToEngine(widget.captureService));
     widget.onProfileApplied?.call(_profile);
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
         SnackBar(
-          content: Text('Crowd ${_profile.presetName} profile applied to audio engine.'),
+          content: Text('Crowd ${_profile.presetName} profile saved and applied to audio engine.'),
         ),
       );
   }

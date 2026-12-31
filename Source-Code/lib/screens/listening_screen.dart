@@ -7,6 +7,7 @@ import '../models/listening_mode.dart';
 import '../models/tone_settings.dart';
 import '../services/audio_capture_service.dart';
 import '../services/microphone_permission_service.dart';
+import '../services/mode_settings_store.dart';
 import '../services/speech_amplifier.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_components.dart';
@@ -20,6 +21,7 @@ class ListeningScreen extends StatefulWidget {
     this.permissionService = const PlatformMicrophonePermissionService(),
     this.captureService = const PlatformAudioCaptureService(),
     this.toneStore,
+    this.modeSettingsStore,
   });
 
   final VoidCallback? onBack;
@@ -28,6 +30,7 @@ class ListeningScreen extends StatefulWidget {
   final MicrophonePermissionService permissionService;
   final AudioCaptureService captureService;
   final ToneSettingsStore? toneStore;
+  final ModeSettingsStore? modeSettingsStore;
 
   @override
   State<ListeningScreen> createState() => _ListeningScreenState();
@@ -49,6 +52,7 @@ class _ListeningScreenState extends State<ListeningScreen> with WidgetsBindingOb
   bool _limiterEnabled = ListeningModes.conversation.limiterEnabled;
   bool _speechFocus = ListeningModes.conversation.speechFocus;
   late final ToneSettingsStore _toneStore;
+  late final ModeSettingsStore _modeStore;
   ToneSettings _tone = TonePresets.balanced;
   late String _mode;
 
@@ -58,6 +62,7 @@ class _ListeningScreenState extends State<ListeningScreen> with WidgetsBindingOb
   void initState() {
     super.initState();
     _toneStore = widget.toneStore ?? ToneSettingsStore();
+    _modeStore = widget.modeSettingsStore ?? ModeSettingsStore();
     final initialPreset = ListeningModes.byName(widget.selectedMode);
     _mode = initialPreset.name;
     _amplification = initialPreset.amplification;
@@ -66,6 +71,7 @@ class _ListeningScreenState extends State<ListeningScreen> with WidgetsBindingOb
     _speechFocus = initialPreset.speechFocus;
     WidgetsBinding.instance.addObserver(this);
     unawaited(_loadSavedTone());
+    unawaited(_restoreModeIfSupported(_mode));
     _captureSubscription = widget.captureService.events.listen(
       _handleCaptureEvent,
       onError: (_) {
@@ -148,6 +154,27 @@ class _ListeningScreenState extends State<ListeningScreen> with WidgetsBindingOb
     });
   }
 
+  Future<void> _restoreModeIfSupported(String modeName) async {
+    final key = modeName.toLowerCase();
+    if (key != 'conversation' && key != 'tv' && key != 'crowd') return;
+    final saved = await _modeStore.restoreAndApply(key, widget.captureService);
+    if (!mounted) return;
+    setState(() {
+      _amplification = saved.amplification;
+      _noiseReduction = saved.effectiveNoiseReduction;
+      _limiterEnabled = saved.limiterEnabled;
+      _speechFocus = saved.speechFocus;
+      if (saved.bassDb != 0.0 || saved.midDb != 0.0 || saved.trebleDb != 0.0) {
+        _tone = _tone.copyWith(
+          presetName: saved.presetName,
+          bassDb: saved.bassDb,
+          midDb: saved.midDb,
+          trebleDb: saved.trebleDb,
+        );
+      }
+    });
+  }
+
   void _selectMode(ListeningModePreset preset) {
     setState(() {
       _mode = preset.name;
@@ -157,6 +184,7 @@ class _ListeningScreenState extends State<ListeningScreen> with WidgetsBindingOb
       _speechFocus = preset.speechFocus;
     });
     _pushProcessingParams();
+    unawaited(_restoreModeIfSupported(preset.name));
     widget.onModeChanged?.call(preset.name);
   }
 
@@ -288,6 +316,24 @@ class _ListeningScreenState extends State<ListeningScreen> with WidgetsBindingOb
         trebleDb: _tone.trebleDb,
       ),
     );
+    final key = _mode.toLowerCase();
+    if (key == 'conversation') {
+      unawaited(
+        _modeStore.save(
+          ModeEngineSettings(
+            modeKey: 'conversation',
+            presetName: _mode,
+            amplification: _amplification,
+            noiseReduction: _noiseReduction,
+            limiterEnabled: _limiterEnabled,
+            speechFocus: _speechFocus,
+            bassDb: _tone.bassDb,
+            midDb: _tone.midDb,
+            trebleDb: _tone.trebleDb,
+          ),
+        ),
+      );
+    }
   }
 
   void _resetToSafeDefaults() {

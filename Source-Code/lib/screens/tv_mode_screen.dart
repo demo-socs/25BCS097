@@ -5,30 +5,64 @@ import 'package:material_ui/material_ui.dart';
 import '../core/responsive.dart';
 import '../models/tv_audio_profile.dart';
 import '../services/audio_capture_service.dart';
+import '../services/mode_settings_store.dart';
 import '../services/speech_amplifier.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_components.dart';
 
 /// Dedicated TV Mode module with its own audio profile, 5-band equalizer,
-/// and clear documentation of supported audio input sources.
+/// persistent saved settings, and clear documentation of supported input sources.
 class TvModeScreen extends StatefulWidget {
   const TvModeScreen({
     super.key,
     this.onBack,
     this.onProfileApplied,
     this.captureService = const PlatformAudioCaptureService(),
+    this.modeSettingsStore,
   });
 
   final VoidCallback? onBack;
   final ValueChanged<TvAudioProfile>? onProfileApplied;
   final AudioCaptureService captureService;
+  final ModeSettingsStore? modeSettingsStore;
 
   @override
   State<TvModeScreen> createState() => _TvModeScreenState();
 }
 
 class _TvModeScreenState extends State<TvModeScreen> {
+  late final ModeSettingsStore _store;
   TvAudioProfile _profile = TvAudioProfiles.dialogue;
+
+  @override
+  void initState() {
+    super.initState();
+    _store = widget.modeSettingsStore ?? ModeSettingsStore();
+    unawaited(_restoreSaved());
+  }
+
+  Future<void> _restoreSaved() async {
+    final saved = await _store.load('tv');
+    final matched = TvAudioProfiles.all.firstWhere(
+      (p) => p.presetName == saved.presetName,
+      orElse: () => TvAudioProfiles.dialogue,
+    );
+    var restored = matched.copyWith(
+      amplification: saved.amplification,
+      noiseReduction: saved.noiseReduction,
+      limiterEnabled: saved.limiterEnabled,
+      speechFocus: saved.speechFocus,
+    );
+    if (restored.bands.length >= 4) {
+      restored = restored
+          .withBandGain(0, saved.bassDb)
+          .withBandGain(2, saved.midDb)
+          .withBandGain(3, saved.trebleDb);
+    }
+    if (!mounted) return;
+    setState(() => _profile = restored);
+    unawaited(saved.applyToEngine(widget.captureService));
+  }
 
   void _selectPreset(TvAudioProfile preset) {
     setState(() => _profile = preset);
@@ -43,20 +77,16 @@ class _TvModeScreenState extends State<TvModeScreen> {
   }
 
   void _applyProfile() {
-    unawaited(
-      widget.captureService.updateProcessingParams(
-        amplification: _profile.amplification,
-        noiseReduction: _profile.noiseReduction,
-        limiterEnabled: _profile.limiterEnabled,
-        speechFocus: _profile.speechFocus,
-        mode: 'TV · ${_profile.presetName}',
-      ),
-    );
+    final settings = ModeEngineSettings.fromTvProfile(_profile);
+    unawaited(_store.save(settings));
+    unawaited(settings.applyToEngine(widget.captureService));
     widget.onProfileApplied?.call(_profile);
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(
-        SnackBar(content: Text('TV ${_profile.presetName} profile applied to audio engine.')),
+        SnackBar(
+          content: Text('TV ${_profile.presetName} profile saved and applied to audio engine.'),
+        ),
       );
   }
 

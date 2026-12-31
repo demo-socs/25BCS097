@@ -14,6 +14,7 @@ class DashboardScreen extends StatelessWidget {
     this.onOpenModes,
     this.onOpenTvMode,
     this.onOpenCrowdMode,
+    this.onOpenAudioProfiles,
     this.onOpenProfile,
     this.onOpenSettings,
     this.userName,
@@ -27,6 +28,7 @@ class DashboardScreen extends StatelessWidget {
   final VoidCallback? onOpenModes;
   final VoidCallback? onOpenTvMode;
   final VoidCallback? onOpenCrowdMode;
+  final VoidCallback? onOpenAudioProfiles;
   final VoidCallback? onOpenProfile;
   final VoidCallback? onOpenSettings;
   final String? userName;
@@ -164,6 +166,12 @@ class DashboardScreen extends StatelessWidget {
                     title: 'Crowd Mode',
                     subtitle: 'Strong noise suppression and speech focus for busy places.',
                     onTap: onOpenCrowdMode ?? () => _showComingSoon(context, 'Crowd Mode'),
+                  ),
+                  AppFeatureTile(
+                    icon: Icons.bookmarks_outlined,
+                    title: 'Audio Profiles',
+                    subtitle: 'Create, edit, select, save, and delete your sound presets.',
+                    onTap: onOpenAudioProfiles ?? () => _showComingSoon(context, 'Audio Profiles'),
                   ),
                   AppFeatureTile(
                     icon: Icons.person_outline_rounded,
