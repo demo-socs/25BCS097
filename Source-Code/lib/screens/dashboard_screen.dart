@@ -9,14 +9,41 @@ class DashboardScreen extends StatelessWidget {
     super.key,
     required this.onCalculate,
     this.onOpenAccount,
+    this.onStartListening,
+    this.onOpenScreening,
+    this.onOpenModes,
+    this.onOpenProfile,
+    this.onOpenSettings,
+    this.userName,
+    this.activeMode = 'Conversation',
   });
 
   final VoidCallback onCalculate;
   final VoidCallback? onOpenAccount;
+  final VoidCallback? onStartListening;
+  final VoidCallback? onOpenScreening;
+  final VoidCallback? onOpenModes;
+  final VoidCallback? onOpenProfile;
+  final VoidCallback? onOpenSettings;
+  final String? userName;
+  final String activeMode;
+
+  void _showComingSoon(BuildContext context, String feature) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(content: Text('$feature shortcut ready — connect screen next.')),
+      );
+  }
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final colors = Theme.of(context).colorScheme;
+    final greeting = (userName != null && userName!.trim().isNotEmpty)
+        ? 'Welcome back, ${userName!.trim()}'
+        : 'Personalized hearing assistance';
+
     return SafeArea(
       child: SingleChildScrollView(
         child: ResponsiveContainer(
@@ -25,85 +52,116 @@ class DashboardScreen extends StatelessWidget {
             children: [
               Row(
                 children: [
+                  Container(
+                    width: 42,
+                    height: 42,
+                    decoration: BoxDecoration(
+                      color: colors.primary,
+                      borderRadius: BorderRadius.circular(AppRadii.md),
+                    ),
+                    child: Icon(Icons.graphic_eq_rounded, color: colors.onPrimary, size: 22),
+                  ),
+                  const SizedBox(width: AppSpacing.md),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('RainWater', style: textTheme.headlineMedium),
-                        const SizedBox(height: AppSpacing.xs),
+                        Text('HearMore', style: textTheme.headlineSmall),
                         Text(
-                          'Collection planner',
-                          style: textTheme.bodyLarge?.copyWith(
-                            color: Theme.of(context).colorScheme.onSurfaceVariant,
+                          greeting,
+                          style: textTheme.bodyMedium?.copyWith(
+                            color: colors.onSurfaceVariant,
                           ),
                         ),
                       ],
                     ),
                   ),
-                  if (onOpenAccount != null)
-                    IconButton(
-                      tooltip: 'Account & Logout',
-                      onPressed: onOpenAccount,
-                      icon: const Icon(Icons.account_circle_outlined, size: 28),
-                    ),
+                  IconButton(
+                    tooltip: 'Settings',
+                    onPressed: onOpenSettings ?? () => _showComingSoon(context, 'Settings'),
+                    icon: const Icon(Icons.settings_outlined),
+                  ),
+                  IconButton(
+                    tooltip: 'Profile',
+                    onPressed: onOpenProfile ??
+                        onOpenAccount ??
+                        () => _showComingSoon(context, 'Profile'),
+                    icon: const Icon(Icons.account_circle_outlined, size: 28),
+                  ),
                 ],
               ),
               const SizedBox(height: AppSpacing.xxl),
               AppHeroBanner(
-                eyebrow: 'Ready to plan',
-                title: 'Estimate your rainwater potential',
-                subtitle: 'Calculate roof runoff, plan storage capacity, and review saved estimates with a clear layout on any screen size.',
-                actionLabel: 'Start calculation',
-                actionIcon: Icons.calculate_rounded,
-                onAction: onCalculate,
+                eyebrow: 'Live Audio Assist',
+                title: 'Start Listening',
+                subtitle:
+                    'Boost speech clarity, reduce background noise, and adapt quickly with your $activeMode preset.',
+                actionLabel: 'Start Listening',
+                actionIcon: Icons.headset_mic_rounded,
+                onAction: onStartListening ?? onCalculate,
               ),
               const SizedBox(height: AppSpacing.xxl),
               const AppSectionHeader(
-                title: 'Overview',
-                subtitle: 'Reusable design tokens and responsive metrics',
+                title: 'Quick Status',
+                subtitle: 'Your current listening snapshot',
               ),
               const SizedBox(height: AppSpacing.md),
-              const AppResponsiveGrid(
+              AppResponsiveGrid(
                 children: [
-                  AppStatCard(
-                    icon: Icons.water_drop_outlined,
-                    label: 'Collection',
+                  const AppStatCard(
+                    icon: Icons.graphic_eq_rounded,
+                    label: 'Amplifier',
                     value: 'Ready',
-                    caption: 'Run an estimate to populate',
+                    caption: 'Tap Start Listening to begin',
                   ),
                   AppStatCard(
-                    icon: Icons.savings_outlined,
-                    label: 'Storage',
-                    value: '—',
-                    caption: 'Suggested tank sizing',
+                    icon: Icons.tune_rounded,
+                    label: 'Active Mode',
+                    value: activeMode,
+                    caption: 'Balanced for daily speech',
                   ),
-                  AppStatCard(
-                    icon: Icons.history_rounded,
-                    label: 'Saved Logs',
-                    value: '0',
-                    caption: 'Offline-first history',
+                  const AppStatCard(
+                    icon: Icons.hearing_rounded,
+                    label: 'Screening',
+                    value: 'Due',
+                    caption: 'Run a quick check anytime',
                   ),
                 ],
               ),
               const SizedBox(height: AppSpacing.xxl),
               const AppSectionHeader(
-                title: 'Quick actions',
-                subtitle: 'Explore the planner tools',
+                title: 'Shortcuts',
+                subtitle: 'Jump straight to key HearMore features',
               ),
               const SizedBox(height: AppSpacing.md),
               AppResponsiveGrid(
                 maxColumns: 2,
                 children: [
                   AppFeatureTile(
-                    icon: Icons.calculate_outlined,
-                    title: 'Open calculator',
-                    subtitle: 'Estimate harvestable volume from roof area and rainfall.',
-                    onTap: onCalculate,
+                    icon: Icons.hearing_rounded,
+                    title: 'Hearing Screening',
+                    subtitle: 'Take a quick check to tailor your amplification profile.',
+                    onTap: onOpenScreening ?? () => _showComingSoon(context, 'Hearing Screening'),
                   ),
-                  const AppFeatureTile(
-                    icon: Icons.menu_book_outlined,
-                    title: 'Water guide',
-                    subtitle: 'Practical filtration, storage, and maintenance tips.',
+                  AppFeatureTile(
+                    icon: Icons.tune_rounded,
+                    title: 'Listening Modes',
+                    subtitle: 'Switch between Conversation, Outdoor, Quiet, and Focus.',
+                    onTap: onOpenModes ?? () => _showComingSoon(context, 'Listening Modes'),
+                  ),
+                  AppFeatureTile(
+                    icon: Icons.person_outline_rounded,
+                    title: 'Profile',
+                    subtitle: 'View your account details, session security, and log out.',
+                    onTap: onOpenProfile ??
+                        onOpenAccount ??
+                        () => _showComingSoon(context, 'Profile'),
+                  ),
+                  AppFeatureTile(
+                    icon: Icons.settings_outlined,
+                    title: 'Settings',
+                    subtitle: 'Adjust audio preferences, theme, and accessibility options.',
+                    onTap: onOpenSettings ?? () => _showComingSoon(context, 'Settings'),
                   ),
                 ],
               ),

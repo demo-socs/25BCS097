@@ -100,7 +100,10 @@ class _RainWaterAppState extends State<RainWaterApp> {
     final pages = <Widget>[
       DashboardScreen(
         onCalculate: () => setState(() => _selectedIndex = 1),
+        onStartListening: () => setState(() => _selectedIndex = 1),
         onOpenAccount: _currentUser == null ? null : () => setState(() => _flow = _AppFlow.account),
+        onOpenProfile: _currentUser == null ? null : () => setState(() => _flow = _AppFlow.account),
+        userName: _currentUser?.name,
       ),
       const CalculatorScreen(),
       const HistoryScreen(),
