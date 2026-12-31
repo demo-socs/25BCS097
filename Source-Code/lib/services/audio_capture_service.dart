@@ -43,6 +43,7 @@ class AudioCaptureEvent {
     this.state,
     this.level,
     this.limiterActive,
+    this.noiseSuppressionActive,
     this.focusStatus,
     this.route,
     this.errorCode,
@@ -50,8 +51,15 @@ class AudioCaptureEvent {
   });
 
   const AudioCaptureEvent.state(AudioCaptureState state) : this._(state: state);
-  const AudioCaptureEvent.level(double level, {bool limiterActive = false})
-      : this._(level: level, limiterActive: limiterActive);
+  const AudioCaptureEvent.level(
+    double level, {
+    bool limiterActive = false,
+    bool noiseSuppressionActive = false,
+  }) : this._(
+          level: level,
+          limiterActive: limiterActive,
+          noiseSuppressionActive: noiseSuppressionActive,
+        );
   const AudioCaptureEvent.focus(String status) : this._(focusStatus: status);
   const AudioCaptureEvent.route(AudioOutputRoute route) : this._(route: route);
   const AudioCaptureEvent.error(String code, String message)
@@ -60,6 +68,7 @@ class AudioCaptureEvent {
   final AudioCaptureState? state;
   final double? level;
   final bool? limiterActive;
+  final bool? noiseSuppressionActive;
   final String? focusStatus;
   final AudioOutputRoute? route;
   final String? errorCode;
@@ -83,6 +92,7 @@ class AudioCaptureEvent {
           return AudioCaptureEvent.level(
             value.toDouble().clamp(0.0, 1.0),
             limiterActive: raw['limiterActive'] == true,
+            noiseSuppressionActive: raw['noiseSuppressionActive'] == true,
           );
         }
         return null;

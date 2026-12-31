@@ -12,6 +12,7 @@ import android.media.AudioManager
 import android.media.AudioRecord
 import android.media.AudioTrack
 import android.media.MediaRecorder
+import android.media.audiofx.NoiseSuppressor
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -19,6 +20,7 @@ import android.os.Process
 import androidx.core.content.ContextCompat
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
+import kotlin.math.exp
 import kotlin.math.pow
 import kotlin.math.sqrt
 
@@ -63,6 +65,7 @@ class AudioCaptureManager(
 
     private var audioRecord: AudioRecord? = null
     private var audioTrack: AudioTrack? = null
+    private var hardwareNoiseSuppressor: NoiseSuppressor? = null
     private var captureThread: Thread? = null
     private var focusRequest: AudioFocusRequest? = null
     private var sampleRate = 48000
@@ -129,6 +132,11 @@ class AudioCaptureManager(
         this.amplification = amplification.coerceIn(0.0, 1.0)
         this.noiseReduction = noiseReduction.coerceIn(0.0, 1.0)
         this.limiterEnabled = limiterEnabled
+        try {
+            hardwareNoiseSuppressor?.enabled = this.noiseReduction > 0.05
+        } catch (_: IllegalStateException) {
+            // Ignore if effect is being released.
+        }
     }
 
     fun getOutputRoute(): Map<String, Any> {
@@ -214,8 +222,16 @@ class AudioCaptureManager(
 
         audioRecord = record
         audioTrack = track
+        hardwareNoiseSuppressor = attachHardwareNoiseSuppressor(record.audioSessionId)
         isCapturing.set(true)
-        emit(mapOf("type" to "state", "state" to "running", "sampleRate" to sampleRate))
+        emit(
+            mapOf(
+                "type" to "state",
+                "state" to "running",
+                "sampleRate" to sampleRate,
+                "hardwareNoiseSuppressor" to (hardwareNoiseSuppressor != null),
+            ),
+        )
 
         captureThread = Thread({
             Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
@@ -224,6 +240,12 @@ class AudioCaptureManager(
             var lastEmitTime = 0L
             var hpfPrevIn = 0.0
             var hpfPrevOut = 0.0
+            var prevSpeech = 0.0
+            var envelope = 0.0
+            var noiseFloor = 0.008
+            var smoothedGain = 1.0
+            val attackCoeff = exp(-1.0 / (0.002 * sampleRate))
+            val releaseCoeff = exp(-1.0 / (0.070 * sampleRate))
 
             while (isCapturing.get()) {
                 val read = try {
@@ -249,7 +271,7 @@ class AudioCaptureManager(
                 if (read > 0) {
                     val gainDb = amplification * MAX_GAIN_DB
                     val linearGain = 10.0.pow(gainDb / 20.0)
-                    val gateThreshold = noiseReduction * 0.028
+                    val suppression = noiseReduction
                     val useLimiter = limiterEnabled
                     var sumSquares = 0.0
                     var limiterEngaged = false
@@ -263,11 +285,38 @@ class AudioCaptureManager(
                         hpfPrevIn = rawNorm
                         hpfPrevOut = speechNorm
 
-                        // Gentle noise-floor attenuation for quiet background hiss.
-                        val denoised = if (abs(speechNorm) < gateThreshold) {
-                            speechNorm * 0.25
+                        // Zero-delay adaptive noise suppression preserving speech clarity.
+                        val denoised: Double
+                        if (suppression > 0.01) {
+                            val absSpeech = abs(speechNorm)
+                            val envCoeff = if (absSpeech > envelope) attackCoeff else releaseCoeff
+                            envelope = envCoeff * envelope + (1.0 - envCoeff) * absSpeech
+
+                            noiseFloor = if (envelope < noiseFloor) {
+                                0.995 * noiseFloor + 0.005 * envelope
+                            } else {
+                                (0.99985 * noiseFloor + 0.00015 * envelope).coerceIn(0.001, 0.12)
+                            }
+
+                            val threshold = noiseFloor * (1.8 + suppression * 2.2)
+                            val minGain = 1.0 - (suppression * 0.78)
+                            val targetGain = if (envelope >= threshold || threshold <= 0.0) {
+                                1.0
+                            } else {
+                                val ratio = (envelope / threshold).coerceIn(0.0, 1.0)
+                                minGain + (1.0 - minGain) * (ratio * ratio)
+                            }
+                            val gainSmooth = if (targetGain > smoothedGain) 0.25 else 0.03
+                            smoothedGain += (targetGain - smoothedGain) * gainSmooth
+
+                            // Subtle high-frequency presence tilt keeps consonants crisp.
+                            val presence = speechNorm - prevSpeech
+                            prevSpeech = speechNorm
+                            denoised = (speechNorm + presence * (0.12 * suppression * smoothedGain)) * smoothedGain
                         } else {
-                            speechNorm
+                            smoothedGain = 1.0
+                            prevSpeech = speechNorm
+                            denoised = speechNorm
                         }
 
                         var amplified = denoised * linearGain
@@ -305,6 +354,8 @@ class AudioCaptureManager(
                                 "type" to "level",
                                 "level" to rms,
                                 "limiterActive" to limiterEngaged,
+                                "noiseFloor" to noiseFloor,
+                                "noiseSuppressionActive" to (suppression > 0.05),
                             ),
                         )
                     }
@@ -384,6 +435,16 @@ class AudioCaptureManager(
             }
         }
 
+        val suppressor = hardwareNoiseSuppressor
+        hardwareNoiseSuppressor = null
+        if (suppressor != null) {
+            try {
+                suppressor.release()
+            } catch (_: Exception) {
+                // Safe cleanup.
+            }
+        }
+
         val record = audioRecord
         audioRecord = null
         if (record != null) {
@@ -402,6 +463,17 @@ class AudioCaptureManager(
 
         if (wasRunning || notifyState == "error") {
             emit(mapOf("type" to "state", "state" to notifyState))
+        }
+    }
+
+    private fun attachHardwareNoiseSuppressor(audioSessionId: Int): NoiseSuppressor? {
+        if (!NoiseSuppressor.isAvailable()) return null
+        return try {
+            NoiseSuppressor.create(audioSessionId)?.apply {
+                enabled = noiseReduction > 0.05
+            }
+        } catch (_: Exception) {
+            null
         }
     }
 

@@ -41,6 +41,7 @@ class _ListeningScreenState extends State<ListeningScreen> with WidgetsBindingOb
   String? _focusNotice;
   double _inputLevel = 0.0;
   bool _limiterActive = false;
+  bool _noiseSuppressionActive = false;
   double _amplification = SpeechAmplifierDefaults.defaultGainLevel;
   double _noiseReduction = SpeechAmplifierDefaults.defaultNoiseReduction;
   bool _limiterEnabled = true;
@@ -104,11 +105,15 @@ class _ListeningScreenState extends State<ListeningScreen> with WidgetsBindingOb
       if (event.limiterActive != null) {
         _limiterActive = event.limiterActive!;
       }
+      if (event.noiseSuppressionActive != null) {
+        _noiseSuppressionActive = event.noiseSuppressionActive!;
+      }
       if (event.state != null) {
         _captureState = event.state!;
         if (_captureState != AudioCaptureState.running) {
           _inputLevel = 0.0;
           _limiterActive = false;
+          _noiseSuppressionActive = false;
         }
       }
       if (event.route != null) {
@@ -447,24 +452,47 @@ class _ListeningScreenState extends State<ListeningScreen> with WidgetsBindingOb
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
                           Text('Live input level', style: textTheme.labelMedium),
-                          if (_limiterActive)
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: AppSpacing.sm,
-                                vertical: 2,
-                              ),
-                              decoration: BoxDecoration(
-                                color: AppColors.warning.withValues(alpha: 0.14),
-                                borderRadius: BorderRadius.circular(AppRadii.pill),
-                              ),
-                              child: Text(
-                                'Limiter engaged',
-                                style: textTheme.bodySmall?.copyWith(
-                                  color: AppColors.warning,
-                                  fontWeight: FontWeight.w600,
+                          Wrap(
+                            spacing: AppSpacing.xs,
+                            children: [
+                              if (_noiseSuppressionActive)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: AppSpacing.sm,
+                                    vertical: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: colors.surfaceContainerHighest,
+                                    borderRadius: BorderRadius.circular(AppRadii.pill),
+                                  ),
+                                  child: Text(
+                                    'Noise filter on',
+                                    style: textTheme.bodySmall?.copyWith(
+                                      color: colors.primary,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
                                 ),
-                              ),
-                            ),
+                              if (_limiterActive)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: AppSpacing.sm,
+                                    vertical: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.warning.withValues(alpha: 0.14),
+                                    borderRadius: BorderRadius.circular(AppRadii.pill),
+                                  ),
+                                  child: Text(
+                                    'Limiter engaged',
+                                    style: textTheme.bodySmall?.copyWith(
+                                      color: AppColors.warning,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
                         ],
                       ),
                       const SizedBox(height: AppSpacing.sm),
@@ -550,7 +578,16 @@ class _ListeningScreenState extends State<ListeningScreen> with WidgetsBindingOb
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text('Noise Reduction', style: textTheme.titleMedium),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text('Noise Suppression', style: textTheme.titleMedium),
+                            Text(
+                              'Low latency · Preserves speech clarity',
+                              style: textTheme.bodySmall,
+                            ),
+                          ],
+                        ),
                         Text(
                           '${(_noiseReduction * 100).round()}%',
                           style: textTheme.titleSmall?.copyWith(color: colors.primary),
