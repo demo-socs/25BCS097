@@ -5,9 +5,14 @@ import '../theme/app_theme.dart';
 import '../widgets/app_components.dart';
 
 class DashboardScreen extends StatelessWidget {
-  const DashboardScreen({super.key, required this.onCalculate});
+  const DashboardScreen({
+    super.key,
+    required this.onCalculate,
+    this.onOpenAccount,
+  });
 
   final VoidCallback onCalculate;
+  final VoidCallback? onOpenAccount;
 
   @override
   Widget build(BuildContext context) {
@@ -18,9 +23,31 @@ class DashboardScreen extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('RainWater', style: textTheme.headlineMedium),
-              const SizedBox(height: AppSpacing.xs),
-              Text('Collection planner', style: textTheme.bodyLarge?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('RainWater', style: textTheme.headlineMedium),
+                        const SizedBox(height: AppSpacing.xs),
+                        Text(
+                          'Collection planner',
+                          style: textTheme.bodyLarge?.copyWith(
+                            color: Theme.of(context).colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (onOpenAccount != null)
+                    IconButton(
+                      tooltip: 'Account & Logout',
+                      onPressed: onOpenAccount,
+                      icon: const Icon(Icons.account_circle_outlined, size: 28),
+                    ),
+                ],
+              ),
               const SizedBox(height: AppSpacing.xxl),
               AppHeroBanner(
                 eyebrow: 'Ready to plan',

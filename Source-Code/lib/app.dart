@@ -1,35 +1,75 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'core/responsive.dart';
+import 'screens/account_screen.dart';
 import 'screens/calculator_screen.dart';
 import 'screens/dashboard_screen.dart';
 import 'screens/guide_screen.dart';
 import 'screens/history_screen.dart';
+import 'screens/login_screen.dart';
 import 'screens/onboarding_screen.dart';
+import 'screens/register_screen.dart';
 import 'screens/splash_screen.dart';
+import 'services/auth_service.dart';
 import 'theme/app_theme.dart';
 
 class RainWaterApp extends StatefulWidget {
   const RainWaterApp({super.key, this.skipIntro = false});
 
-  /// Allows tests or direct launches to bypass splash and onboarding.
+  /// Allows tests or direct launches to bypass splash, onboarding, and auth.
   final bool skipIntro;
 
   @override
   State<RainWaterApp> createState() => _RainWaterAppState();
 }
 
-enum _AppFlow { splash, onboarding, home }
+enum _AppFlow { splash, onboarding, login, register, home, account }
 
 class _RainWaterAppState extends State<RainWaterApp> {
   final ThemeMode _themeMode = ThemeMode.system;
+  final AuthService _authService = AuthService();
   int _selectedIndex = 0;
   late _AppFlow _flow;
+  AuthUser? _currentUser;
 
   @override
   void initState() {
     super.initState();
     _flow = widget.skipIntro ? _AppFlow.home : _AppFlow.splash;
+    if (!widget.skipIntro) {
+      _restoreSession();
+    }
+  }
+
+  Future<void> _restoreSession() async {
+    final user = await _authService.currentUser();
+    if (mounted) {
+      setState(() => _currentUser = user);
+    }
+  }
+
+  void _handleSplashFinished() {
+    setState(() {
+      _flow = _currentUser != null ? _AppFlow.home : _AppFlow.onboarding;
+    });
+  }
+
+  void _handleAuthenticated(AuthUser user) {
+    setState(() {
+      _currentUser = user;
+      _selectedIndex = 0;
+      _flow = _AppFlow.home;
+    });
+  }
+
+  Future<void> _handleLogout() async {
+    await _authService.logout();
+    if (!mounted) return;
+    setState(() {
+      _currentUser = null;
+      _selectedIndex = 0;
+      _flow = _AppFlow.login;
+    });
   }
 
   static const _destinations = [
@@ -58,18 +98,46 @@ class _RainWaterAppState extends State<RainWaterApp> {
   @override
   Widget build(BuildContext context) {
     final pages = <Widget>[
-      DashboardScreen(onCalculate: () => setState(() => _selectedIndex = 1)),
+      DashboardScreen(
+        onCalculate: () => setState(() => _selectedIndex = 1),
+        onOpenAccount: _currentUser == null ? null : () => setState(() => _flow = _AppFlow.account),
+      ),
       const CalculatorScreen(),
       const HistoryScreen(),
       const GuideScreen(),
     ];
 
     final Widget currentScreen = switch (_flow) {
-      _AppFlow.splash => SplashScreen(
-          onFinished: () => setState(() => _flow = _AppFlow.onboarding),
-        ),
+      _AppFlow.splash => SplashScreen(onFinished: _handleSplashFinished),
       _AppFlow.onboarding => OnboardingScreen(
-          onComplete: () => setState(() => _flow = _AppFlow.home),
+          onComplete: () => setState(() => _flow = _AppFlow.login),
+        ),
+      _AppFlow.login => LoginScreen(
+          authService: _authService,
+          onAuthenticated: _handleAuthenticated,
+          onGoToRegister: () => setState(() => _flow = _AppFlow.register),
+        ),
+      _AppFlow.register => RegisterScreen(
+          authService: _authService,
+          onAuthenticated: _handleAuthenticated,
+          onGoToLogin: () => setState(() => _flow = _AppFlow.login),
+        ),
+      _AppFlow.account => Scaffold(
+          appBar: AppBar(
+            leading: IconButton(
+              tooltip: 'Back',
+              icon: const Icon(Icons.arrow_back_rounded),
+              onPressed: () => setState(() => _flow = _AppFlow.home),
+            ),
+            title: const Text('Account'),
+          ),
+          body: _currentUser == null
+              ? const SizedBox.shrink()
+              : AccountScreen(
+                  user: _currentUser!,
+                  onLogout: _handleLogout,
+                  showAppBar: false,
+                ),
         ),
       _AppFlow.home => _AppShell(
           selectedIndex: _selectedIndex,
