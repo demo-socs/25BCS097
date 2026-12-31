@@ -27,7 +27,7 @@ void main() {
     // Navigate to Hearing Test and back
     await tester.tap(find.text('Hearing Test'));
     await tester.pumpAndSettle();
-    expect(find.text('Find a quiet space'), findsOneWidget);
+    expect(find.text('Preliminary Hearing Screening'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();
