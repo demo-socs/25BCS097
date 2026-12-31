@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'core/responsive.dart';
 import 'screens/calculator_screen.dart';
 import 'screens/dashboard_screen.dart';
 import 'screens/guide_screen.dart';
@@ -17,9 +18,32 @@ class _RainWaterAppState extends State<RainWaterApp> {
   final ThemeMode _themeMode = ThemeMode.system;
   int _selectedIndex = 0;
 
+  static const _destinations = [
+    (
+      icon: Icons.home_outlined,
+      selectedIcon: Icons.home,
+      label: 'Home',
+    ),
+    (
+      icon: Icons.calculate_outlined,
+      selectedIcon: Icons.calculate,
+      label: 'Calculate',
+    ),
+    (
+      icon: Icons.history_outlined,
+      selectedIcon: Icons.history,
+      label: 'History',
+    ),
+    (
+      icon: Icons.menu_book_outlined,
+      selectedIcon: Icons.menu_book,
+      label: 'Guide',
+    ),
+  ];
+
   @override
   Widget build(BuildContext context) {
-    final destinations = <Widget>[
+    final pages = <Widget>[
       DashboardScreen(onCalculate: () => setState(() => _selectedIndex = 1)),
       const CalculatorScreen(),
       const HistoryScreen(),
@@ -32,18 +56,78 @@ class _RainWaterAppState extends State<RainWaterApp> {
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,
       themeMode: _themeMode,
-      home: Scaffold(
-        body: IndexedStack(index: _selectedIndex, children: destinations),
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: _selectedIndex,
-          onDestinationSelected: (index) => setState(() => _selectedIndex = index),
-          destinations: const [
-            NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Home'),
-            NavigationDestination(icon: Icon(Icons.calculate_outlined), selectedIcon: Icon(Icons.calculate), label: 'Calculate'),
-            NavigationDestination(icon: Icon(Icons.history_outlined), selectedIcon: Icon(Icons.history), label: 'History'),
-            NavigationDestination(icon: Icon(Icons.menu_book_outlined), selectedIcon: Icon(Icons.menu_book), label: 'Guide'),
-          ],
+      home: _AppShell(
+        selectedIndex: _selectedIndex,
+        onDestinationSelected: (index) => setState(() => _selectedIndex = index),
+        destinations: _destinations,
+        pages: pages,
+      ),
+    );
+  }
+}
+
+class _AppShell extends StatelessWidget {
+  const _AppShell({
+    required this.selectedIndex,
+    required this.onDestinationSelected,
+    required this.destinations,
+    required this.pages,
+  });
+
+  final int selectedIndex;
+  final ValueChanged<int> onDestinationSelected;
+  final List<({IconData icon, IconData selectedIcon, String label})> destinations;
+  final List<Widget> pages;
+
+  @override
+  Widget build(BuildContext context) {
+    final isCompact = Responsive.isCompact(context);
+    final body = IndexedStack(index: selectedIndex, children: pages);
+
+    if (isCompact) {
+      return Scaffold(
+        body: body,
+        bottomNavigationBar: DecoratedBox(
+          decoration: BoxDecoration(
+            border: Border(
+              top: BorderSide(color: Theme.of(context).colorScheme.outlineVariant, width: 1),
+            ),
+          ),
+          child: NavigationBar(
+            selectedIndex: selectedIndex,
+            onDestinationSelected: onDestinationSelected,
+            destinations: [
+              for (final item in destinations)
+                NavigationDestination(
+                  icon: Icon(item.icon),
+                  selectedIcon: Icon(item.selectedIcon),
+                  label: item.label,
+                ),
+            ],
+          ),
         ),
+      );
+    }
+
+    return Scaffold(
+      body: Row(
+        children: [
+          NavigationRail(
+            selectedIndex: selectedIndex,
+            onDestinationSelected: onDestinationSelected,
+            labelType: NavigationRailLabelType.all,
+            destinations: [
+              for (final item in destinations)
+                NavigationRailDestination(
+                  icon: Icon(item.icon),
+                  selectedIcon: Icon(item.selectedIcon),
+                  label: Text(item.label),
+                ),
+            ],
+          ),
+          const VerticalDivider(width: 1),
+          Expanded(child: body),
+        ],
       ),
     );
   }

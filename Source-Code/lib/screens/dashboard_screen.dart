@@ -1,5 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../core/responsive.dart';
+import '../theme/app_theme.dart';
+import '../widgets/app_components.dart';
+
 class DashboardScreen extends StatelessWidget {
   const DashboardScreen({super.key, required this.onCalculate});
 
@@ -7,38 +11,78 @@ class DashboardScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
     return SafeArea(
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
-        children: [
-          Text('RainWater', style: Theme.of(context).textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w800)),
-          const SizedBox(height: 4),
-          Text('Collection planner', style: Theme.of(context).textTheme.titleMedium?.copyWith(color: colors.onSurfaceVariant)),
-          const SizedBox(height: 24),
-          Container(
-            padding: const EdgeInsets.all(22),
-            decoration: BoxDecoration(
-              gradient: LinearGradient(colors: [colors.primary, colors.tertiary]),
-              borderRadius: BorderRadius.circular(24),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text('READY TO PLAN?', style: TextStyle(color: Colors.white70, fontWeight: FontWeight.w700)),
-                const SizedBox(height: 8),
-                const Text('Estimate your rainwater potential', style: TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800)),
-                const SizedBox(height: 18),
-                FilledButton.icon(
-                  onPressed: onCalculate,
-                  style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: colors.primary),
-                  icon: const Icon(Icons.calculate),
-                  label: const Text('Start calculation'),
-                ),
-              ],
-            ),
+      child: SingleChildScrollView(
+        child: ResponsiveContainer(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('RainWater', style: textTheme.headlineMedium),
+              const SizedBox(height: AppSpacing.xs),
+              Text('Collection planner', style: textTheme.bodyLarge?.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant)),
+              const SizedBox(height: AppSpacing.xxl),
+              AppHeroBanner(
+                eyebrow: 'Ready to plan',
+                title: 'Estimate your rainwater potential',
+                subtitle: 'Calculate roof runoff, plan storage capacity, and review saved estimates with a clear layout on any screen size.',
+                actionLabel: 'Start calculation',
+                actionIcon: Icons.calculate_rounded,
+                onAction: onCalculate,
+              ),
+              const SizedBox(height: AppSpacing.xxl),
+              const AppSectionHeader(
+                title: 'Overview',
+                subtitle: 'Reusable design tokens and responsive metrics',
+              ),
+              const SizedBox(height: AppSpacing.md),
+              const AppResponsiveGrid(
+                children: [
+                  AppStatCard(
+                    icon: Icons.water_drop_outlined,
+                    label: 'Collection',
+                    value: 'Ready',
+                    caption: 'Run an estimate to populate',
+                  ),
+                  AppStatCard(
+                    icon: Icons.savings_outlined,
+                    label: 'Storage',
+                    value: '—',
+                    caption: 'Suggested tank sizing',
+                  ),
+                  AppStatCard(
+                    icon: Icons.history_rounded,
+                    label: 'Saved Logs',
+                    value: '0',
+                    caption: 'Offline-first history',
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.xxl),
+              const AppSectionHeader(
+                title: 'Quick actions',
+                subtitle: 'Explore the planner tools',
+              ),
+              const SizedBox(height: AppSpacing.md),
+              AppResponsiveGrid(
+                maxColumns: 2,
+                children: [
+                  AppFeatureTile(
+                    icon: Icons.calculate_outlined,
+                    title: 'Open calculator',
+                    subtitle: 'Estimate harvestable volume from roof area and rainfall.',
+                    onTap: onCalculate,
+                  ),
+                  const AppFeatureTile(
+                    icon: Icons.menu_book_outlined,
+                    title: 'Water guide',
+                    subtitle: 'Practical filtration, storage, and maintenance tips.',
+                  ),
+                ],
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
