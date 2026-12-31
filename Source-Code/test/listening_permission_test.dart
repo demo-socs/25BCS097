@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:rainwater_calculator/screens/listening_screen.dart';
+import 'package:rainwater_calculator/services/audio_capture_service.dart';
 import 'package:rainwater_calculator/services/microphone_permission_service.dart';
 import 'package:rainwater_calculator/theme/app_theme.dart';
 
@@ -27,26 +30,54 @@ class _FakePermissionService extends MicrophonePermissionService {
   }
 }
 
+class _FakeAudioCaptureService extends AudioCaptureService {
+  _FakeAudioCaptureService({this.startResult = const AudioCaptureStartResult.ok(sampleRate: 48000)});
+
+  final _controller = StreamController<AudioCaptureEvent>.broadcast();
+  AudioCaptureStartResult startResult;
+  int startCount = 0;
+  int stopCount = 0;
+
+  @override
+  Stream<AudioCaptureEvent> get events => _controller.stream;
+
+  @override
+  Future<AudioCaptureStartResult> start() async {
+    startCount++;
+    return startResult;
+  }
+
+  @override
+  Future<void> stop() async {
+    stopCount++;
+  }
+
+  void emit(AudioCaptureEvent event) => _controller.add(event);
+}
+
 void main() {
   testWidgets('Does not request microphone permission without user action', (tester) async {
     final service = _FakePermissionService(MicrophonePermissionStatus.granted);
+    final capture = _FakeAudioCaptureService();
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.light,
-        home: ListeningScreen(permissionService: service),
+        home: ListeningScreen(permissionService: service, captureService: capture),
       ),
     );
 
     expect(service.requestCount, 0);
+    expect(capture.startCount, 0);
     expect(find.text('Ready to listen'), findsOneWidget);
   });
 
   testWidgets('Explains access and starts listening only when granted', (tester) async {
     final service = _FakePermissionService(MicrophonePermissionStatus.granted);
+    final capture = _FakeAudioCaptureService();
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.light,
-        home: ListeningScreen(permissionService: service),
+        home: ListeningScreen(permissionService: service, captureService: capture),
       ),
     );
 
@@ -57,6 +88,7 @@ void main() {
     await tester.tap(find.text('Not now'));
     await tester.pumpAndSettle();
     expect(service.requestCount, 0);
+    expect(capture.startCount, 0);
     expect(find.text('Ready to listen'), findsOneWidget);
 
     await tester.tap(find.text('Start Listening'));
@@ -65,15 +97,17 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(service.requestCount, 1);
+    expect(capture.startCount, 1);
     expect(find.text('Audio assist is on'), findsOneWidget);
   });
 
   testWidgets('Handles denied and permanently denied permissions safely', (tester) async {
     final service = _FakePermissionService(MicrophonePermissionStatus.denied);
+    final capture = _FakeAudioCaptureService();
     await tester.pumpWidget(
       MaterialApp(
         theme: AppTheme.light,
-        home: ListeningScreen(permissionService: service),
+        home: ListeningScreen(permissionService: service, captureService: capture),
       ),
     );
 
@@ -82,6 +116,7 @@ void main() {
     await tester.tap(find.text('Continue'));
     await tester.pumpAndSettle();
 
+    expect(capture.startCount, 0);
     expect(find.text('Microphone permission denied'), findsOneWidget);
     expect(find.text('Ready to listen'), findsOneWidget);
 
@@ -97,5 +132,42 @@ void main() {
 
     await tester.tap(find.text('Open Settings'));
     expect(service.openedSettings, isTrue);
+  });
+
+  testWidgets('Handles capture start error and audio focus loss gracefully', (tester) async {
+    final service = _FakePermissionService(MicrophonePermissionStatus.granted);
+    final capture = _FakeAudioCaptureService(
+      startResult: const AudioCaptureStartResult.fail('Audio focus denied.'),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: ListeningScreen(permissionService: service, captureService: capture),
+      ),
+    );
+
+    await tester.tap(find.text('Start Listening'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Audio focus denied.'), findsOneWidget);
+    expect(find.text('Ready to listen'), findsOneWidget);
+
+    capture.startResult = const AudioCaptureStartResult.ok(sampleRate: 48000);
+    await tester.tap(find.text('Start Listening'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Continue'));
+    await tester.pumpAndSettle();
+    expect(find.text('Audio assist is on'), findsOneWidget);
+
+    capture.emit(const AudioCaptureEvent.focus('lost'));
+    capture.emit(const AudioCaptureEvent.state(AudioCaptureState.paused));
+    await tester.pumpAndSettle();
+    expect(find.text('Listening paused'), findsOneWidget);
+    expect(
+      find.text('Listening paused because another app took audio focus.'),
+      findsOneWidget,
+    );
   });
 }

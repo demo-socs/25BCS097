@@ -1,0 +1,142 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
+
+/// Lifecycle state reported by the low-latency microphone capture engine.
+enum AudioCaptureState {
+  idle,
+  starting,
+  running,
+  paused,
+  error,
+}
+
+/// Event emitted from the native Android audio capture stream.
+class AudioCaptureEvent {
+  const AudioCaptureEvent._({
+    this.state,
+    this.level,
+    this.focusStatus,
+    this.errorCode,
+    this.errorMessage,
+  });
+
+  const AudioCaptureEvent.state(AudioCaptureState state) : this._(state: state);
+  const AudioCaptureEvent.level(double level) : this._(level: level);
+  const AudioCaptureEvent.focus(String status) : this._(focusStatus: status);
+  const AudioCaptureEvent.error(String code, String message)
+      : this._(state: AudioCaptureState.error, errorCode: code, errorMessage: message);
+
+  final AudioCaptureState? state;
+  final double? level;
+  final String? focusStatus;
+  final String? errorCode;
+  final String? errorMessage;
+
+  static AudioCaptureEvent? fromPlatformMap(Object? raw) {
+    if (raw is! Map) return null;
+    final type = raw['type'];
+    switch (type) {
+      case 'state':
+        final state = switch (raw['state']) {
+          'running' => AudioCaptureState.running,
+          'paused' => AudioCaptureState.paused,
+          'error' => AudioCaptureState.error,
+          _ => AudioCaptureState.idle,
+        };
+        return AudioCaptureEvent.state(state);
+      case 'level':
+        final value = raw['level'];
+        if (value is num) {
+          return AudioCaptureEvent.level(value.toDouble().clamp(0.0, 1.0));
+        }
+        return null;
+      case 'focus':
+        final status = raw['status'];
+        if (status is String) {
+          return AudioCaptureEvent.focus(status);
+        }
+        return null;
+      case 'error':
+        final code = raw['code']?.toString() ?? 'CAPTURE_ERROR';
+        final message = raw['message']?.toString() ?? 'Microphone capture error.';
+        return AudioCaptureEvent.error(code, message);
+      default:
+        return null;
+    }
+  }
+}
+
+/// Result of attempting to start microphone capture.
+class AudioCaptureStartResult {
+  const AudioCaptureStartResult.ok({this.sampleRate})
+      : success = true,
+        errorMessage = null;
+
+  const AudioCaptureStartResult.fail(this.errorMessage)
+      : success = false,
+        sampleRate = null;
+
+  final bool success;
+  final int? sampleRate;
+  final String? errorMessage;
+}
+
+/// Abstraction over low-latency foreground microphone capture.
+abstract class AudioCaptureService {
+  const AudioCaptureService();
+
+  Stream<AudioCaptureEvent> get events;
+  Future<AudioCaptureStartResult> start();
+  Future<void> stop();
+}
+
+class PlatformAudioCaptureService extends AudioCaptureService {
+  const PlatformAudioCaptureService();
+
+  static const MethodChannel _channel =
+      MethodChannel('com.example.rainwater_calculator/audio_capture');
+  static const EventChannel _eventChannel =
+      EventChannel('com.example.rainwater_calculator/audio_capture_events');
+
+  @override
+  Stream<AudioCaptureEvent> get events {
+    try {
+      return _eventChannel
+          .receiveBroadcastStream()
+          .map(AudioCaptureEvent.fromPlatformMap)
+          .where((event) => event != null)
+          .cast<AudioCaptureEvent>();
+    } on MissingPluginException {
+      return const Stream<AudioCaptureEvent>.empty();
+    }
+  }
+
+  @override
+  Future<AudioCaptureStartResult> start() async {
+    try {
+      final result = await _channel.invokeMapMethod<String, dynamic>('start');
+      final sampleRate = (result?['sampleRate'] as num?)?.toInt();
+      return AudioCaptureStartResult.ok(sampleRate: sampleRate);
+    } on PlatformException catch (e) {
+      return AudioCaptureStartResult.fail(
+        e.message ?? 'Could not start low-latency microphone capture.',
+      );
+    } on MissingPluginException {
+      return const AudioCaptureStartResult.fail(
+        'Native Android audio capture is not available on this platform.',
+      );
+    }
+  }
+
+  @override
+  Future<void> stop() async {
+    try {
+      await _channel.invokeMethod<void>('stop');
+    } on PlatformException {
+      // Safe no-op during teardown.
+    } on MissingPluginException {
+      // Safe no-op when native channel is absent.
+    }
+  }
+}

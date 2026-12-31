@@ -1,5 +1,150 @@
 package com.example.rainwater_calculator
 
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.Settings
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.EventChannel
+import io.flutter.plugin.common.MethodChannel
 
-class MainActivity : FlutterActivity()
+class MainActivity : FlutterActivity() {
+    companion object {
+        private const val PERMISSIONS_CHANNEL = "com.example.rainwater_calculator/permissions"
+        private const val AUDIO_CAPTURE_CHANNEL = "com.example.rainwater_calculator/audio_capture"
+        private const val AUDIO_EVENTS_CHANNEL = "com.example.rainwater_calculator/audio_capture_events"
+        private const val REQUEST_RECORD_AUDIO_CODE = 4102
+    }
+
+    private var pendingPermissionResult: MethodChannel.Result? = null
+    private var eventSink: EventChannel.EventSink? = null
+    private var captureManager: AudioCaptureManager? = null
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+
+        captureManager = AudioCaptureManager(this) { event ->
+            eventSink?.success(event)
+        }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, PERMISSIONS_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "checkMicrophonePermission" -> result.success(currentMicrophoneStatus())
+                    "requestMicrophonePermission" -> requestMicrophonePermission(result)
+                    "openAppSettings" -> {
+                        openApplicationSettings()
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, AUDIO_CAPTURE_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                val manager = captureManager
+                if (manager == null) {
+                    result.error("UNAVAILABLE", "Audio capture manager is unavailable.", null)
+                    return@setMethodCallHandler
+                }
+                when (call.method) {
+                    "start" -> manager.start()
+                        .onSuccess { result.success(it) }
+                        .onFailure { err ->
+                            val code = if (err is SecurityException) "PERMISSION_DENIED" else "CAPTURE_ERROR"
+                            result.error(code, err.message ?: "Failed to start audio capture.", null)
+                        }
+                    "stop" -> result.success(manager.stop())
+                    "getStatus" -> result.success(manager.statusSnapshot())
+                    else -> result.notImplemented()
+                }
+            }
+
+        EventChannel(flutterEngine.dartExecutor.binaryMessenger, AUDIO_EVENTS_CHANNEL)
+            .setStreamHandler(object : EventChannel.StreamHandler {
+                override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
+                    eventSink = events
+                }
+
+                override fun onCancel(arguments: Any?) {
+                    eventSink = null
+                }
+            })
+    }
+
+    override fun onPause() {
+        captureManager?.pause()
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        captureManager?.release()
+        captureManager = null
+        eventSink = null
+        pendingPermissionResult = null
+        super.onDestroy()
+    }
+
+    private fun currentMicrophoneStatus(): String {
+        val granted = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.RECORD_AUDIO,
+        ) == PackageManager.PERMISSION_GRANTED
+        return if (granted) "granted" else "denied"
+    }
+
+    private fun requestMicrophonePermission(result: MethodChannel.Result) {
+        if (currentMicrophoneStatus() == "granted") {
+            result.success("granted")
+            return
+        }
+        if (pendingPermissionResult != null) {
+            result.error("IN_PROGRESS", "A permission request is already in progress.", null)
+            return
+        }
+        pendingPermissionResult = result
+        ActivityCompat.requestPermissions(
+            this,
+            arrayOf(Manifest.permission.RECORD_AUDIO),
+            REQUEST_RECORD_AUDIO_CODE,
+        )
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != REQUEST_RECORD_AUDIO_CODE) return
+
+        val pending = pendingPermissionResult
+        pendingPermissionResult = null
+        if (pending == null) return
+
+        val granted = grantResults.isNotEmpty() &&
+            grantResults[0] == PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            pending.success("granted")
+            return
+        }
+
+        val canAskAgain = ActivityCompat.shouldShowRequestPermissionRationale(
+            this,
+            Manifest.permission.RECORD_AUDIO,
+        )
+        pending.success(if (canAskAgain) "denied" else "permanentlyDenied")
+    }
+
+    private fun openApplicationSettings() {
+        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+            data = Uri.fromParts("package", packageName, null)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        startActivity(intent)
+    }
+}

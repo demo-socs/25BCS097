@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../core/responsive.dart';
+import '../services/audio_capture_service.dart';
 import '../services/microphone_permission_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_components.dart';
@@ -12,31 +15,51 @@ class ListeningScreen extends StatefulWidget {
     this.selectedMode = 'Conversation',
     this.onModeChanged,
     this.permissionService = const PlatformMicrophonePermissionService(),
+    this.captureService = const PlatformAudioCaptureService(),
   });
 
   final VoidCallback? onBack;
   final String selectedMode;
   final ValueChanged<String>? onModeChanged;
   final MicrophonePermissionService permissionService;
+  final AudioCaptureService captureService;
 
   @override
   State<ListeningScreen> createState() => _ListeningScreenState();
 }
 
-class _ListeningScreenState extends State<ListeningScreen> {
+class _ListeningScreenState extends State<ListeningScreen> with WidgetsBindingObserver {
   static const _modes = ['Conversation', 'Outdoor', 'Quiet', 'Focus'];
 
-  bool _isListening = false;
+  StreamSubscription<AudioCaptureEvent>? _captureSubscription;
+  AudioCaptureState _captureState = AudioCaptureState.idle;
   bool _requestingPermission = false;
   MicrophonePermissionStatus? _lastPermissionStatus;
+  String? _captureError;
+  String? _focusNotice;
+  double _inputLevel = 0.0;
   double _amplification = 0.45;
   double _noiseReduction = 0.55;
   late String _mode;
+
+  bool get _isListening => _captureState == AudioCaptureState.running;
 
   @override
   void initState() {
     super.initState();
     _mode = widget.selectedMode;
+    WidgetsBinding.instance.addObserver(this);
+    _captureSubscription = widget.captureService.events.listen(
+      _handleCaptureEvent,
+      onError: (_) {
+        if (!mounted) return;
+        setState(() {
+          _captureState = AudioCaptureState.error;
+          _inputLevel = 0.0;
+          _captureError = 'Microphone stream interrupted unexpectedly.';
+        });
+      },
+    );
     // Never request microphone permission or start listening automatically.
   }
 
@@ -48,30 +71,112 @@ class _ListeningScreenState extends State<ListeningScreen> {
     }
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (!_isListening) return;
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.detached) {
+      unawaited(_stopCapture(nextState: AudioCaptureState.paused));
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _captureSubscription?.cancel();
+    if (_isListening) {
+      unawaited(widget.captureService.stop());
+    }
+    super.dispose();
+  }
+
+  void _handleCaptureEvent(AudioCaptureEvent event) {
+    if (!mounted) return;
+    setState(() {
+      if (event.level != null) {
+        _inputLevel = event.level!;
+      }
+      if (event.state != null) {
+        _captureState = event.state!;
+        if (_captureState != AudioCaptureState.running) {
+          _inputLevel = 0.0;
+        }
+      }
+      if (event.focusStatus != null) {
+        _focusNotice = switch (event.focusStatus) {
+          'lost' => 'Listening paused because another app took audio focus.',
+          'lostTransient' => 'Listening paused temporarily for another audio alert.',
+          'duck' => 'Another app requested temporary audio ducking.',
+          'gained' => null,
+          _ => _focusNotice,
+        };
+      }
+      if (event.errorMessage != null) {
+        _captureError = event.errorMessage;
+      }
+    });
+  }
+
   void _selectMode(String mode) {
     setState(() => _mode = mode);
     widget.onModeChanged?.call(mode);
   }
 
   Future<void> _toggleListening() async {
-    if (_requestingPermission) return;
+    if (_requestingPermission || _captureState == AudioCaptureState.starting) return;
 
     if (_isListening) {
-      setState(() => _isListening = false);
+      await _stopCapture(nextState: AudioCaptureState.idle);
       return;
     }
 
     final shouldRequest = await _showPermissionRationaleDialog();
     if (shouldRequest != true || !mounted) return;
 
-    setState(() => _requestingPermission = true);
+    setState(() {
+      _requestingPermission = true;
+      _captureError = null;
+      _focusNotice = null;
+    });
+
     final status = await widget.permissionService.requestPermission();
     if (!mounted) return;
 
     setState(() {
       _requestingPermission = false;
       _lastPermissionStatus = status;
-      _isListening = status == MicrophonePermissionStatus.granted;
+    });
+
+    if (status != MicrophonePermissionStatus.granted) {
+      setState(() => _captureState = AudioCaptureState.idle);
+      return;
+    }
+
+    setState(() => _captureState = AudioCaptureState.starting);
+    final result = await widget.captureService.start();
+    if (!mounted) return;
+
+    if (result.success) {
+      setState(() {
+        _captureState = AudioCaptureState.running;
+        _captureError = null;
+      });
+    } else {
+      setState(() {
+        _captureState = AudioCaptureState.error;
+        _inputLevel = 0.0;
+        _captureError = result.errorMessage ?? 'Unable to start microphone capture.';
+      });
+    }
+  }
+
+  Future<void> _stopCapture({required AudioCaptureState nextState}) async {
+    await widget.captureService.stop();
+    if (!mounted) return;
+    setState(() {
+      _captureState = nextState;
+      _inputLevel = 0.0;
     });
   }
 
@@ -163,10 +268,57 @@ class _ListeningScreenState extends State<ListeningScreen> {
     );
   }
 
+  Widget _buildStatusNoticeBanner(BuildContext context) {
+    final message = _captureError ?? _focusNotice;
+    if (message == null) return const SizedBox.shrink();
+
+    final isError = _captureError != null;
+    final colors = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpacing.md),
+      child: AppSurfaceCard(
+        backgroundColor: isError
+            ? colors.errorContainer.withValues(alpha: 0.4)
+            : colors.surfaceContainerHighest,
+        borderColor: isError ? colors.error.withValues(alpha: 0.4) : colors.outlineVariant,
+        padding: const EdgeInsets.all(AppSpacing.md),
+        child: Row(
+          children: [
+            Icon(
+              isError ? Icons.error_outline_rounded : Icons.info_outline_rounded,
+              color: isError ? colors.error : colors.primary,
+              size: 20,
+            ),
+            const SizedBox(width: AppSpacing.sm),
+            Expanded(
+              child: Text(message, style: textTheme.bodyMedium?.copyWith(color: colors.onSurface)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
+
+    final String eyebrow = switch (_captureState) {
+      AudioCaptureState.running => 'Active · $_mode',
+      AudioCaptureState.starting => 'Starting · $_mode',
+      AudioCaptureState.paused => 'Paused · $_mode',
+      AudioCaptureState.error => 'Stopped · $_mode',
+      AudioCaptureState.idle => 'Standby · $_mode',
+    };
+
+    final String actionLabel = _requestingPermission
+        ? 'Requesting…'
+        : (_captureState == AudioCaptureState.starting
+            ? 'Starting…'
+            : (_isListening ? 'Stop Listening' : 'Start Listening'));
 
     return Scaffold(
       appBar: AppBar(
@@ -186,18 +338,41 @@ class _ListeningScreenState extends State<ListeningScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               AppHeroBanner(
-                eyebrow: _isListening ? 'Active · $_mode' : 'Standby · $_mode',
-                title: _isListening ? 'Audio assist is on' : 'Ready to listen',
+                eyebrow: eyebrow,
+                title: _isListening
+                    ? 'Audio assist is on'
+                    : (_captureState == AudioCaptureState.paused
+                        ? 'Listening paused'
+                        : 'Ready to listen'),
                 subtitle: _isListening
-                    ? 'Microphone active only while Listening is turned on. Adjust amplification and noise reduction below.'
+                    ? 'Low-latency microphone capture active. Adjust amplification and noise reduction below.'
                     : 'Tap Start Listening to review microphone access and activate your preferred sound profile.',
-                actionLabel: _requestingPermission
-                    ? 'Requesting…'
-                    : (_isListening ? 'Stop Listening' : 'Start Listening'),
+                actionLabel: actionLabel,
                 actionIcon: _isListening ? Icons.stop_rounded : Icons.headset_mic_rounded,
                 onAction: _toggleListening,
               ),
+              if (_isListening) ...[
+                const SizedBox(height: AppSpacing.md),
+                AppSurfaceCard(
+                  padding: const EdgeInsets.all(AppSpacing.md),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Live input level', style: textTheme.labelMedium),
+                      const SizedBox(height: AppSpacing.sm),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(AppRadii.pill),
+                        child: LinearProgressIndicator(
+                          value: _inputLevel,
+                          minHeight: 8,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
               _buildPermissionBanner(context),
+              _buildStatusNoticeBanner(context),
               const SizedBox(height: AppSpacing.md),
               Row(
                 children: [
@@ -205,7 +380,7 @@ class _ListeningScreenState extends State<ListeningScreen> {
                   const SizedBox(width: AppSpacing.xs),
                   Expanded(
                     child: Text(
-                      'No background recording. Microphone access starts only after your action and permission.',
+                      'No background recording. Microphone capture pauses on app switch or audio focus loss.',
                       style: textTheme.bodySmall,
                     ),
                   ),
