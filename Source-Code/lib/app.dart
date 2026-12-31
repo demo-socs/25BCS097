@@ -2,16 +2,17 @@ import 'package:material_ui/material_ui.dart';
 
 import 'core/responsive.dart';
 import 'screens/account_screen.dart';
-import 'screens/calculator_screen.dart';
 import 'screens/dashboard_screen.dart';
-import 'screens/guide_screen.dart';
-import 'screens/history_screen.dart';
+import 'screens/hearing_test_screen.dart';
+import 'screens/listening_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/onboarding_screen.dart';
 import 'screens/register_screen.dart';
+import 'screens/settings_screen.dart';
 import 'screens/splash_screen.dart';
 import 'services/auth_service.dart';
 import 'theme/app_theme.dart';
+import 'widgets/app_components.dart';
 
 class RainWaterApp extends StatefulWidget {
   const RainWaterApp({super.key, this.skipIntro = false});
@@ -23,14 +24,50 @@ class RainWaterApp extends StatefulWidget {
   State<RainWaterApp> createState() => _RainWaterAppState();
 }
 
-enum _AppFlow { splash, onboarding, login, register, home, account }
+enum _AppFlow { splash, onboarding, login, register, home }
 
 class _RainWaterAppState extends State<RainWaterApp> {
-  final ThemeMode _themeMode = ThemeMode.system;
+  static const int _homeIndex = 0;
+  static const int _listeningIndex = 1;
+  static const int _hearingTestIndex = 2;
+  static const int _profileIndex = 3;
+  static const int _settingsIndex = 4;
+
   final AuthService _authService = AuthService();
-  int _selectedIndex = 0;
+  ThemeMode _themeMode = ThemeMode.system;
+  int _selectedIndex = _homeIndex;
+  final List<int> _tabHistory = [_homeIndex];
+  String _activeMode = 'Conversation';
   late _AppFlow _flow;
   AuthUser? _currentUser;
+
+  static const _destinations = [
+    (
+      icon: Icons.home_outlined,
+      selectedIcon: Icons.home,
+      label: 'Home',
+    ),
+    (
+      icon: Icons.headset_mic_outlined,
+      selectedIcon: Icons.headset_mic,
+      label: 'Listening',
+    ),
+    (
+      icon: Icons.hearing_outlined,
+      selectedIcon: Icons.hearing,
+      label: 'Hearing Test',
+    ),
+    (
+      icon: Icons.person_outline_rounded,
+      selectedIcon: Icons.person_rounded,
+      label: 'Profile',
+    ),
+    (
+      icon: Icons.settings_outlined,
+      selectedIcon: Icons.settings,
+      label: 'Settings',
+    ),
+  ];
 
   @override
   void initState() {
@@ -48,6 +85,24 @@ class _RainWaterAppState extends State<RainWaterApp> {
     }
   }
 
+  void _selectTab(int index) {
+    if (index == _selectedIndex) return;
+    setState(() {
+      _selectedIndex = index;
+      _tabHistory.add(index);
+    });
+  }
+
+  bool get _canNavigateBack => _tabHistory.length > 1;
+
+  void _navigateBack() {
+    if (_tabHistory.length <= 1) return;
+    setState(() {
+      _tabHistory.removeLast();
+      _selectedIndex = _tabHistory.last;
+    });
+  }
+
   void _handleSplashFinished() {
     setState(() {
       _flow = _currentUser != null ? _AppFlow.home : _AppFlow.onboarding;
@@ -57,7 +112,10 @@ class _RainWaterAppState extends State<RainWaterApp> {
   void _handleAuthenticated(AuthUser user) {
     setState(() {
       _currentUser = user;
-      _selectedIndex = 0;
+      _selectedIndex = _homeIndex;
+      _tabHistory
+        ..clear()
+        ..add(_homeIndex);
       _flow = _AppFlow.home;
     });
   }
@@ -67,47 +125,84 @@ class _RainWaterAppState extends State<RainWaterApp> {
     if (!mounted) return;
     setState(() {
       _currentUser = null;
-      _selectedIndex = 0;
+      _selectedIndex = _homeIndex;
+      _tabHistory
+        ..clear()
+        ..add(_homeIndex);
       _flow = _AppFlow.login;
     });
   }
 
-  static const _destinations = [
-    (
-      icon: Icons.home_outlined,
-      selectedIcon: Icons.home,
-      label: 'Home',
-    ),
-    (
-      icon: Icons.calculate_outlined,
-      selectedIcon: Icons.calculate,
-      label: 'Calculate',
-    ),
-    (
-      icon: Icons.history_outlined,
-      selectedIcon: Icons.history,
-      label: 'History',
-    ),
-    (
-      icon: Icons.menu_book_outlined,
-      selectedIcon: Icons.menu_book,
-      label: 'Guide',
-    ),
-  ];
-
   @override
   Widget build(BuildContext context) {
+    final VoidCallback? backCallback = _canNavigateBack ? _navigateBack : null;
+
+    final profilePage = _currentUser != null
+        ? Scaffold(
+            appBar: AppBar(
+              leading: backCallback == null
+                  ? null
+                  : IconButton(
+                      tooltip: 'Back',
+                      icon: const Icon(Icons.arrow_back_rounded),
+                      onPressed: backCallback,
+                    ),
+              title: const Text('Profile'),
+            ),
+            body: AccountScreen(
+              user: _currentUser!,
+              onLogout: _handleLogout,
+              showAppBar: false,
+            ),
+          )
+        : Scaffold(
+            appBar: AppBar(
+              leading: backCallback == null
+                  ? null
+                  : IconButton(
+                      tooltip: 'Back',
+                      icon: const Icon(Icons.arrow_back_rounded),
+                      onPressed: backCallback,
+                    ),
+              title: const Text('Profile'),
+            ),
+            body: ResponsiveContainer(
+              maxWidth: 640,
+              child: Center(
+                child: AppEmptyState(
+                  icon: Icons.person_outline_rounded,
+                  title: 'Not signed in',
+                  message: 'Sign in or create a local profile to manage your account and security.',
+                  actionLabel: 'Sign in',
+                  onAction: () => setState(() => _flow = _AppFlow.login),
+                ),
+              ),
+            ),
+          );
+
     final pages = <Widget>[
       DashboardScreen(
-        onCalculate: () => setState(() => _selectedIndex = 1),
-        onStartListening: () => setState(() => _selectedIndex = 1),
-        onOpenAccount: _currentUser == null ? null : () => setState(() => _flow = _AppFlow.account),
-        onOpenProfile: _currentUser == null ? null : () => setState(() => _flow = _AppFlow.account),
+        onCalculate: () => _selectTab(_listeningIndex),
+        onStartListening: () => _selectTab(_listeningIndex),
+        onOpenScreening: () => _selectTab(_hearingTestIndex),
+        onOpenModes: () => _selectTab(_listeningIndex),
+        onOpenProfile: () => _selectTab(_profileIndex),
+        onOpenSettings: () => _selectTab(_settingsIndex),
         userName: _currentUser?.name,
+        activeMode: _activeMode,
       ),
-      const CalculatorScreen(),
-      const HistoryScreen(),
-      const GuideScreen(),
+      ListeningScreen(
+        onBack: backCallback,
+        selectedMode: _activeMode,
+        onModeChanged: (mode) => setState(() => _activeMode = mode),
+      ),
+      HearingTestScreen(onBack: backCallback),
+      profilePage,
+      SettingsScreen(
+        themeMode: _themeMode,
+        onThemeModeChanged: (mode) => setState(() => _themeMode = mode),
+        onBack: backCallback,
+      ),
     ];
 
     final Widget currentScreen = switch (_flow) {
@@ -125,28 +220,19 @@ class _RainWaterAppState extends State<RainWaterApp> {
           onAuthenticated: _handleAuthenticated,
           onGoToLogin: () => setState(() => _flow = _AppFlow.login),
         ),
-      _AppFlow.account => Scaffold(
-          appBar: AppBar(
-            leading: IconButton(
-              tooltip: 'Back',
-              icon: const Icon(Icons.arrow_back_rounded),
-              onPressed: () => setState(() => _flow = _AppFlow.home),
-            ),
-            title: const Text('Account'),
+      _AppFlow.home => PopScope(
+          canPop: !_canNavigateBack,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop && _canNavigateBack) {
+              _navigateBack();
+            }
+          },
+          child: _AppShell(
+            selectedIndex: _selectedIndex,
+            onDestinationSelected: _selectTab,
+            destinations: _destinations,
+            pages: pages,
           ),
-          body: _currentUser == null
-              ? const SizedBox.shrink()
-              : AccountScreen(
-                  user: _currentUser!,
-                  onLogout: _handleLogout,
-                  showAppBar: false,
-                ),
-        ),
-      _AppFlow.home => _AppShell(
-          selectedIndex: _selectedIndex,
-          onDestinationSelected: (index) => setState(() => _selectedIndex = index),
-          destinations: _destinations,
-          pages: pages,
         ),
     };
 

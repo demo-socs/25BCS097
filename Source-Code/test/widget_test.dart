@@ -3,16 +3,34 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:rainwater_calculator/app.dart';
 
 void main() {
-  testWidgets('App shell renders dashboard shortcuts and navigation', (tester) async {
+  testWidgets('App shell renders 5-tab navigation and supports back navigation', (tester) async {
     await tester.pumpWidget(const RainWaterApp(skipIntro: true));
+
+    // Dashboard & bottom/rail destinations
     expect(find.text('HearMore'), findsOneWidget);
-    expect(find.text('Start Listening'), findsWidgets);
-    expect(find.text('Hearing Screening'), findsOneWidget);
-    expect(find.text('Listening Modes'), findsOneWidget);
-    expect(find.text('Profile'), findsOneWidget);
-    expect(find.text('Settings'), findsOneWidget);
-    expect(find.text('Calculate'), findsOneWidget);
-    expect(find.text('History'), findsOneWidget);
-    expect(find.text('Guide'), findsOneWidget);
+    expect(find.text('Home'), findsOneWidget);
+    expect(find.text('Listening'), findsOneWidget);
+    expect(find.text('Hearing Test'), findsOneWidget);
+    expect(find.text('Profile'), findsWidgets);
+    expect(find.text('Settings'), findsWidgets);
+
+    // Navigate to Settings via destination label
+    await tester.tap(find.text('Settings').last);
+    await tester.pumpAndSettle();
+    expect(find.text('Appearance'), findsOneWidget);
+
+    // Back button returns to Home
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    expect(find.text('Quick Status'), findsOneWidget);
+
+    // Navigate to Hearing Test and back
+    await tester.tap(find.text('Hearing Test'));
+    await tester.pumpAndSettle();
+    expect(find.text('Find a quiet space'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Back'));
+    await tester.pumpAndSettle();
+    expect(find.text('Quick Status'), findsOneWidget);
   });
 }
