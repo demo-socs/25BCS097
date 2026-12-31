@@ -61,11 +61,22 @@ abstract final class ListeningModes {
     speechFocus: true,
   );
 
+  static const ListeningModePreset tv = ListeningModePreset(
+    id: 'tv',
+    name: 'TV',
+    description: 'Dialogue-tuned EQ and comfortable peak limiting for television viewing.',
+    amplification: 0.38,
+    noiseReduction: 0.45,
+    limiterEnabled: true,
+    speechFocus: true,
+  );
+
   static const List<ListeningModePreset> all = [
     conversation,
     outdoor,
     quiet,
     focus,
+    tv,
   ];
 
   static ListeningModePreset byName(String name) {

@@ -10,6 +10,7 @@ import 'screens/onboarding_screen.dart';
 import 'screens/register_screen.dart';
 import 'screens/settings_screen.dart';
 import 'screens/splash_screen.dart';
+import 'screens/tv_mode_screen.dart';
 import 'services/auth_service.dart';
 import 'theme/app_theme.dart';
 import 'widgets/app_components.dart';
@@ -24,7 +25,7 @@ class RainWaterApp extends StatefulWidget {
   State<RainWaterApp> createState() => _RainWaterAppState();
 }
 
-enum _AppFlow { splash, onboarding, login, register, home }
+enum _AppFlow { splash, onboarding, login, register, tvMode, home }
 
 class _RainWaterAppState extends State<RainWaterApp> {
   static const int _homeIndex = 0;
@@ -186,6 +187,7 @@ class _RainWaterAppState extends State<RainWaterApp> {
         onStartListening: () => _selectTab(_listeningIndex),
         onOpenScreening: () => _selectTab(_hearingTestIndex),
         onOpenModes: () => _selectTab(_listeningIndex),
+        onOpenTvMode: () => setState(() => _flow = _AppFlow.tvMode),
         onOpenProfile: () => _selectTab(_profileIndex),
         onOpenSettings: () => _selectTab(_settingsIndex),
         userName: _currentUser?.name,
@@ -219,6 +221,10 @@ class _RainWaterAppState extends State<RainWaterApp> {
           authService: _authService,
           onAuthenticated: _handleAuthenticated,
           onGoToLogin: () => setState(() => _flow = _AppFlow.login),
+        ),
+      _AppFlow.tvMode => TvModeScreen(
+          onBack: () => setState(() => _flow = _AppFlow.home),
+          onProfileApplied: (profile) => setState(() => _activeMode = 'TV'),
         ),
       _AppFlow.home => PopScope(
           canPop: !_canNavigateBack,
