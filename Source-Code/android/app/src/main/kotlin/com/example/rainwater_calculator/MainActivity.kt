@@ -17,12 +17,14 @@ class MainActivity : FlutterActivity() {
         private const val PERMISSIONS_CHANNEL = "com.example.rainwater_calculator/permissions"
         private const val AUDIO_CAPTURE_CHANNEL = "com.example.rainwater_calculator/audio_capture"
         private const val AUDIO_EVENTS_CHANNEL = "com.example.rainwater_calculator/audio_capture_events"
+        private const val TEST_TONE_CHANNEL = "com.example.rainwater_calculator/test_tone"
         private const val REQUEST_RECORD_AUDIO_CODE = 4102
     }
 
     private var pendingPermissionResult: MethodChannel.Result? = null
     private var eventSink: EventChannel.EventSink? = null
     private var captureManager: AudioCaptureManager? = null
+    private var testTonePlayer: TestTonePlayer? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -30,6 +32,7 @@ class MainActivity : FlutterActivity() {
         captureManager = AudioCaptureManager(this) { event ->
             eventSink?.success(event)
         }
+        testTonePlayer = TestTonePlayer()
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, PERMISSIONS_CHANNEL)
             .setMethodCallHandler { call, result ->
@@ -98,16 +101,43 @@ class MainActivity : FlutterActivity() {
                     eventSink = null
                 }
             })
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, TEST_TONE_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                val player = testTonePlayer
+                if (player == null) {
+                    result.error("UNAVAILABLE", "Test tone player is unavailable.", null)
+                    return@setMethodCallHandler
+                }
+                when (call.method) {
+                    "playTone" -> {
+                        val frequencyHz = call.argument<Double>("frequencyHz") ?: 1000.0
+                        val ear = call.argument<String>("ear") ?: "Left ear"
+                        val level = call.argument<Double>("level") ?: 0.45
+                        val durationMs = (call.argument<Int>("durationMs") ?: 1200).toLong()
+                        player.playTone(frequencyHz, ear, level, durationMs)
+                        result.success(null)
+                    }
+                    "stopTone" -> {
+                        player.stop()
+                        result.success(null)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
     }
 
     override fun onPause() {
         captureManager?.pause()
+        testTonePlayer?.stop()
         super.onPause()
     }
 
     override fun onDestroy() {
         captureManager?.release()
         captureManager = null
+        testTonePlayer?.release()
+        testTonePlayer = null
         eventSink = null
         pendingPermissionResult = null
         super.onDestroy()
