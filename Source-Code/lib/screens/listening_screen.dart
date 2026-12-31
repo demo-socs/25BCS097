@@ -33,6 +33,7 @@ class _ListeningScreenState extends State<ListeningScreen> with WidgetsBindingOb
 
   StreamSubscription<AudioCaptureEvent>? _captureSubscription;
   AudioCaptureState _captureState = AudioCaptureState.idle;
+  AudioOutputRoute _outputRoute = const AudioOutputRoute.unknown();
   bool _requestingPermission = false;
   MicrophonePermissionStatus? _lastPermissionStatus;
   String? _captureError;
@@ -103,11 +104,16 @@ class _ListeningScreenState extends State<ListeningScreen> with WidgetsBindingOb
           _inputLevel = 0.0;
         }
       }
+      if (event.route != null) {
+        _outputRoute = event.route!;
+      }
       if (event.focusStatus != null) {
         _focusNotice = switch (event.focusStatus) {
           'lost' => 'Listening paused because another app took audio focus.',
           'lostTransient' => 'Listening paused temporarily for another audio alert.',
           'duck' => 'Another app requested temporary audio ducking.',
+          'feedbackGuard' =>
+            'Earphones disconnected. Playback muted to prevent acoustic feedback.',
           'gained' => null,
           _ => _focusNotice,
         };
@@ -158,7 +164,14 @@ class _ListeningScreenState extends State<ListeningScreen> with WidgetsBindingOb
     if (!mounted) return;
 
     if (result.success) {
+      final route = await widget.captureService.getOutputRoute();
+      await widget.captureService.updateProcessingParams(
+        amplification: _amplification,
+        noiseReduction: _noiseReduction,
+      );
+      if (!mounted) return;
       setState(() {
+        _outputRoute = route;
         _captureState = AudioCaptureState.running;
         _captureError = null;
       });
@@ -198,6 +211,51 @@ class _ListeningScreenState extends State<ListeningScreen> with WidgetsBindingOb
           FilledButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),
             child: const Text('Continue'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildOutputRouteCard(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    final connected = _outputRoute.connected;
+    final icon = switch (_outputRoute.routeType) {
+      'bluetooth' => Icons.bluetooth_audio_rounded,
+      'wired' => Icons.headphones_rounded,
+      _ => Icons.volume_off_rounded,
+    };
+
+    return AppSurfaceCard(
+      backgroundColor:
+          connected ? colors.surface : colors.surfaceContainerHighest,
+      borderColor:
+          connected ? colors.outlineVariant : AppColors.warning.withValues(alpha: 0.55),
+      padding: const EdgeInsets.all(AppSpacing.md),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            icon,
+            color: connected ? colors.primary : AppColors.warning,
+            size: 22,
+          ),
+          const SizedBox(width: AppSpacing.sm),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(_outputRoute.label, style: textTheme.titleSmall?.copyWith(color: colors.onSurface)),
+                const SizedBox(height: 2),
+                Text(
+                  connected
+                      ? 'Processed audio is routed safely to your earphones.'
+                      : 'Playback is muted to prevent feedback. Connect wired or Bluetooth earphones to hear processed audio.',
+                  style: textTheme.bodySmall,
+                ),
+              ],
+            ),
           ),
         ],
       ),
@@ -371,6 +429,8 @@ class _ListeningScreenState extends State<ListeningScreen> with WidgetsBindingOb
                   ),
                 ),
               ],
+              const SizedBox(height: AppSpacing.md),
+              _buildOutputRouteCard(context),
               _buildPermissionBanner(context),
               _buildStatusNoticeBanner(context),
               const SizedBox(height: AppSpacing.md),
@@ -427,7 +487,15 @@ class _ListeningScreenState extends State<ListeningScreen> with WidgetsBindingOb
                     ),
                     Slider(
                       value: _amplification,
-                      onChanged: (v) => setState(() => _amplification = v),
+                      onChanged: (v) {
+                        setState(() => _amplification = v);
+                        unawaited(
+                          widget.captureService.updateProcessingParams(
+                            amplification: _amplification,
+                            noiseReduction: _noiseReduction,
+                          ),
+                        );
+                      },
                     ),
                     const Divider(height: AppSpacing.xxl),
                     Row(
@@ -442,7 +510,15 @@ class _ListeningScreenState extends State<ListeningScreen> with WidgetsBindingOb
                     ),
                     Slider(
                       value: _noiseReduction,
-                      onChanged: (v) => setState(() => _noiseReduction = v),
+                      onChanged: (v) {
+                        setState(() => _noiseReduction = v);
+                        unawaited(
+                          widget.captureService.updateProcessingParams(
+                            amplification: _amplification,
+                            noiseReduction: _noiseReduction,
+                          ),
+                        );
+                      },
                     ),
                   ],
                 ),

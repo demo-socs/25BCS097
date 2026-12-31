@@ -60,6 +60,13 @@ class MainActivity : FlutterActivity() {
                         }
                     "stop" -> result.success(manager.stop())
                     "getStatus" -> result.success(manager.statusSnapshot())
+                    "getOutputRoute" -> result.success(manager.getOutputRoute())
+                    "setProcessingParams" -> {
+                        val amplification = (call.argument<Double>("amplification")) ?: 0.45
+                        val noiseReduction = (call.argument<Double>("noiseReduction")) ?: 0.55
+                        manager.setProcessingParams(amplification, noiseReduction)
+                        result.success(null)
+                    }
                     else -> result.notImplemented()
                 }
             }

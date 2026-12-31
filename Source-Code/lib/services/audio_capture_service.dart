@@ -11,12 +11,39 @@ enum AudioCaptureState {
   error,
 }
 
+/// Active audio output route reported by the Android audio system.
+class AudioOutputRoute {
+  const AudioOutputRoute({
+    required this.connected,
+    required this.routeType,
+    required this.label,
+  });
+
+  const AudioOutputRoute.unknown()
+      : connected = false,
+        routeType = 'speaker',
+        label = 'No earphones connected';
+
+  final bool connected;
+  final String routeType;
+  final String label;
+
+  static AudioOutputRoute fromMap(Map<dynamic, dynamic> map) {
+    return AudioOutputRoute(
+      connected: map['connected'] == true,
+      routeType: map['routeType']?.toString() ?? 'speaker',
+      label: map['label']?.toString() ?? 'No earphones connected',
+    );
+  }
+}
+
 /// Event emitted from the native Android audio capture stream.
 class AudioCaptureEvent {
   const AudioCaptureEvent._({
     this.state,
     this.level,
     this.focusStatus,
+    this.route,
     this.errorCode,
     this.errorMessage,
   });
@@ -24,12 +51,14 @@ class AudioCaptureEvent {
   const AudioCaptureEvent.state(AudioCaptureState state) : this._(state: state);
   const AudioCaptureEvent.level(double level) : this._(level: level);
   const AudioCaptureEvent.focus(String status) : this._(focusStatus: status);
+  const AudioCaptureEvent.route(AudioOutputRoute route) : this._(route: route);
   const AudioCaptureEvent.error(String code, String message)
       : this._(state: AudioCaptureState.error, errorCode: code, errorMessage: message);
 
   final AudioCaptureState? state;
   final double? level;
   final String? focusStatus;
+  final AudioOutputRoute? route;
   final String? errorCode;
   final String? errorMessage;
 
@@ -57,6 +86,8 @@ class AudioCaptureEvent {
           return AudioCaptureEvent.focus(status);
         }
         return null;
+      case 'route':
+        return AudioCaptureEvent.route(AudioOutputRoute.fromMap(raw));
       case 'error':
         final code = raw['code']?.toString() ?? 'CAPTURE_ERROR';
         final message = raw['message']?.toString() ?? 'Microphone capture error.';
@@ -82,13 +113,18 @@ class AudioCaptureStartResult {
   final String? errorMessage;
 }
 
-/// Abstraction over low-latency foreground microphone capture.
+/// Abstraction over low-latency foreground microphone capture and playback.
 abstract class AudioCaptureService {
   const AudioCaptureService();
 
   Stream<AudioCaptureEvent> get events;
   Future<AudioCaptureStartResult> start();
   Future<void> stop();
+  Future<AudioOutputRoute> getOutputRoute();
+  Future<void> updateProcessingParams({
+    required double amplification,
+    required double noiseReduction,
+  });
 }
 
 class PlatformAudioCaptureService extends AudioCaptureService {
@@ -137,6 +173,36 @@ class PlatformAudioCaptureService extends AudioCaptureService {
       // Safe no-op during teardown.
     } on MissingPluginException {
       // Safe no-op when native channel is absent.
+    }
+  }
+
+  @override
+  Future<AudioOutputRoute> getOutputRoute() async {
+    try {
+      final result = await _channel.invokeMapMethod<String, dynamic>('getOutputRoute');
+      if (result != null) return AudioOutputRoute.fromMap(result);
+    } on PlatformException {
+      // Fall through to safe default.
+    } on MissingPluginException {
+      // Fall through to safe default.
+    }
+    return const AudioOutputRoute.unknown();
+  }
+
+  @override
+  Future<void> updateProcessingParams({
+    required double amplification,
+    required double noiseReduction,
+  }) async {
+    try {
+      await _channel.invokeMethod<void>('setProcessingParams', {
+        'amplification': amplification,
+        'noiseReduction': noiseReduction,
+      });
+    } on PlatformException {
+      // Safe no-op.
+    } on MissingPluginException {
+      // Safe no-op.
     }
   }
 }

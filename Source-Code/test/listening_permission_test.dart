@@ -31,12 +31,22 @@ class _FakePermissionService extends MicrophonePermissionService {
 }
 
 class _FakeAudioCaptureService extends AudioCaptureService {
-  _FakeAudioCaptureService({this.startResult = const AudioCaptureStartResult.ok(sampleRate: 48000)});
+  _FakeAudioCaptureService({
+    this.startResult = const AudioCaptureStartResult.ok(sampleRate: 48000),
+    this.route = const AudioOutputRoute(
+      connected: true,
+      routeType: 'wired',
+      label: 'Wired earphones connected',
+    ),
+  });
 
   final _controller = StreamController<AudioCaptureEvent>.broadcast();
   AudioCaptureStartResult startResult;
+  AudioOutputRoute route;
   int startCount = 0;
   int stopCount = 0;
+  double? lastAmplification;
+  double? lastNoiseReduction;
 
   @override
   Stream<AudioCaptureEvent> get events => _controller.stream;
@@ -50,6 +60,18 @@ class _FakeAudioCaptureService extends AudioCaptureService {
   @override
   Future<void> stop() async {
     stopCount++;
+  }
+
+  @override
+  Future<AudioOutputRoute> getOutputRoute() async => route;
+
+  @override
+  Future<void> updateProcessingParams({
+    required double amplification,
+    required double noiseReduction,
+  }) async {
+    lastAmplification = amplification;
+    lastNoiseReduction = noiseReduction;
   }
 
   void emit(AudioCaptureEvent event) => _controller.add(event);
@@ -167,6 +189,27 @@ void main() {
     expect(find.text('Listening paused'), findsOneWidget);
     expect(
       find.text('Listening paused because another app took audio focus.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('Shows feedback prevention notice when earphones disconnect', (tester) async {
+    final service = _FakePermissionService(MicrophonePermissionStatus.granted);
+    final capture = _FakeAudioCaptureService();
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        home: ListeningScreen(permissionService: service, captureService: capture),
+      ),
+    );
+
+    capture.emit(const AudioCaptureEvent.route(AudioOutputRoute.unknown()));
+    capture.emit(const AudioCaptureEvent.focus('feedbackGuard'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('No earphones connected'), findsOneWidget);
+    expect(
+      find.text('Earphones disconnected. Playback muted to prevent acoustic feedback.'),
       findsOneWidget,
     );
   });

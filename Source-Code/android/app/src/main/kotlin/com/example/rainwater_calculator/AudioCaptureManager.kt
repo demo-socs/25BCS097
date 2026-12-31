@@ -4,10 +4,13 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.media.AudioAttributes
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
 import android.media.AudioFocusRequest
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioRecord
+import android.media.AudioTrack
 import android.media.MediaRecorder
 import android.os.Build
 import android.os.Handler
@@ -15,15 +18,17 @@ import android.os.Looper
 import android.os.Process
 import androidx.core.content.ContextCompat
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.abs
 import kotlin.math.sqrt
 
 /**
- * Low-latency foreground microphone capture helper using Android AudioRecord.
+ * Low-latency foreground microphone capture and earphone playback engine.
  *
  * - Never writes audio to disk.
  * - Verifies RECORD_AUDIO permission before opening AudioRecord.
- * - Requests and listens to AudioFocus changes.
- * - Cleanly pauses/releases on lifecycle events and capture errors.
+ * - Routes processed audio strictly to wired or supported Bluetooth earphones.
+ * - Automatically pauses playback when earphones disconnect to prevent feedback.
+ * - Applies amplification, noise-floor reduction, and peak limiting.
  */
 class AudioCaptureManager(
     private val context: Context,
@@ -33,12 +38,39 @@ class AudioCaptureManager(
     private val mainHandler = Handler(Looper.getMainLooper())
     private val isCapturing = AtomicBoolean(false)
 
+    @Volatile
+    private var amplification = 0.45
+
+    @Volatile
+    private var noiseReduction = 0.55
+
+    @Volatile
+    private var earphonesConnected = false
+
     private var audioRecord: AudioRecord? = null
+    private var audioTrack: AudioTrack? = null
     private var captureThread: Thread? = null
     private var focusRequest: AudioFocusRequest? = null
     private var sampleRate = 48000
     private var bufferSizeBytes = 0
     private var wasCapturingBeforeFocusLoss = false
+    private var deviceCallbackRegistered = false
+
+    private val deviceCallback = object : AudioDeviceCallback() {
+        override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) {
+            notifyOutputRoute()
+        }
+
+        override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) {
+            val route = notifyOutputRoute()
+            val connected = route["connected"] as? Boolean ?: false
+            if (!connected && isCapturing.get()) {
+                // Immediately stop output playback to prevent loudspeaker feedback.
+                pauseOutputTrack()
+                emit(mapOf("type" to "focus", "status" to "feedbackGuard"))
+            }
+        }
+    }
 
     private val focusChangeListener = AudioManager.OnAudioFocusChangeListener { focusChange ->
         when (focusChange) {
@@ -70,6 +102,22 @@ class AudioCaptureManager(
         }
     }
 
+    init {
+        registerDeviceCallback()
+        notifyOutputRoute()
+    }
+
+    fun setProcessingParams(amplification: Double, noiseReduction: Double) {
+        this.amplification = amplification.coerceIn(0.0, 1.0)
+        this.noiseReduction = noiseReduction.coerceIn(0.0, 1.0)
+    }
+
+    fun getOutputRoute(): Map<String, Any> {
+        val route = resolveOutputRoute()
+        earphonesConnected = route["connected"] as? Boolean ?: false
+        return route
+    }
+
     fun start(): Result<Map<String, Any>> {
         if (isCapturing.get()) {
             return Result.success(statusSnapshot("running"))
@@ -98,6 +146,8 @@ class AudioCaptureManager(
 
         sampleRate = config.first
         bufferSizeBytes = config.second
+        val route = notifyOutputRoute()
+        val canPlay = route["connected"] as? Boolean ?: false
 
         val record = try {
             AudioRecord(
@@ -124,9 +174,19 @@ class AudioCaptureManager(
             return Result.failure(IllegalStateException("AudioRecord state not initialized"))
         }
 
+        val track = createLowLatencyTrack(sampleRate, bufferSizeBytes)
+        if (canPlay && track != null) {
+            try {
+                track.play()
+            } catch (_: IllegalStateException) {
+                // Keep capture running cleanly with playback muted.
+            }
+        }
+
         try {
             record.startRecording()
         } catch (e: IllegalStateException) {
+            track?.release()
             record.release()
             abandonAudioFocus()
             emitError("START_FAILED", e.message ?: "Could not start microphone recording.")
@@ -134,12 +194,14 @@ class AudioCaptureManager(
         }
 
         audioRecord = record
+        audioTrack = track
         isCapturing.set(true)
         emit(mapOf("type" to "state", "state" to "running", "sampleRate" to sampleRate))
 
         captureThread = Thread({
             Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
             val samples = ShortArray((bufferSizeBytes / 2).coerceAtLeast(256))
+            val output = ShortArray(samples.size)
             var lastEmitTime = 0L
 
             while (isCapturing.get()) {
@@ -164,14 +226,41 @@ class AudioCaptureManager(
                 }
 
                 if (read > 0) {
+                    val gain = 1.0 + (amplification * 2.0) // Safe 1.0x to 3.0x boost
+                    val gateThreshold = (noiseReduction * 900.0).toInt()
+                    var sumSquares = 0.0
+
+                    for (i in 0 until read) {
+                        val raw = samples[i].toInt()
+                        val normalized = raw / 32768.0
+                        sumSquares += normalized * normalized
+
+                        // Gentle noise-floor attenuation + safe peak limiting.
+                        val attenuated = if (abs(raw) < gateThreshold) {
+                            (raw * 0.25)
+                        } else {
+                            raw.toDouble()
+                        }
+                        val boosted = (attenuated * gain).coerceIn(-32000.0, 32000.0)
+                        output[i] = boosted.toInt().toShort()
+                    }
+
+                    // Strict feedback prevention: only write output when earphones are connected.
+                    val currentTrack = audioTrack
+                    if (earphonesConnected && currentTrack != null) {
+                        try {
+                            if (currentTrack.playState != AudioTrack.PLAYSTATE_PLAYING) {
+                                currentTrack.play()
+                            }
+                            currentTrack.write(output, 0, read, AudioTrack.WRITE_NON_BLOCKING)
+                        } catch (_: IllegalStateException) {
+                            // Fail silently without crashing the capture loop.
+                        }
+                    }
+
                     val now = System.currentTimeMillis()
                     if (now - lastEmitTime >= 60L) {
                         lastEmitTime = now
-                        var sumSquares = 0.0
-                        for (i in 0 until read) {
-                            val normalized = samples[i] / 32768.0
-                            sumSquares += normalized * normalized
-                        }
                         val rms = sqrt(sumSquares / read).coerceIn(0.0, 1.0)
                         emit(mapOf("type" to "level", "level" to rms))
                     }
@@ -200,6 +289,7 @@ class AudioCaptureManager(
     fun release() {
         wasCapturingBeforeFocusLoss = false
         stopInternal(notifyState = "idle")
+        unregisterDeviceCallback()
     }
 
     fun statusSnapshot(state: String = if (isCapturing.get()) "running" else "idle"): Map<String, Any> {
@@ -207,7 +297,20 @@ class AudioCaptureManager(
             "state" to state,
             "sampleRate" to sampleRate,
             "bufferSizeBytes" to bufferSizeBytes,
+            "route" to getOutputRoute(),
         )
+    }
+
+    private fun pauseOutputTrack() {
+        val track = audioTrack ?: return
+        try {
+            if (track.playState == AudioTrack.PLAYSTATE_PLAYING) {
+                track.pause()
+                track.flush()
+            }
+        } catch (_: IllegalStateException) {
+            // Safe no-op during teardown.
+        }
     }
 
     private fun stopInternal(notifyState: String) {
@@ -219,6 +322,21 @@ class AudioCaptureManager(
                 thread.join(300L)
             } catch (_: InterruptedException) {
                 Thread.currentThread().interrupt()
+            }
+        }
+
+        val track = audioTrack
+        audioTrack = null
+        if (track != null) {
+            try {
+                if (track.playState == AudioTrack.PLAYSTATE_PLAYING) {
+                    track.pause()
+                    track.flush()
+                }
+            } catch (_: IllegalStateException) {
+                // Safe cleanup.
+            } finally {
+                track.release()
             }
         }
 
@@ -243,6 +361,110 @@ class AudioCaptureManager(
         }
     }
 
+    private fun createLowLatencyTrack(rate: Int, captureBufferBytes: Int): AudioTrack? {
+        val minOut = AudioTrack.getMinBufferSize(
+            rate,
+            AudioFormat.CHANNEL_OUT_MONO,
+            AudioFormat.ENCODING_PCM_16BIT,
+        )
+        if (minOut <= 0) return null
+        val bufferBytes = maxOf(minOut, captureBufferBytes)
+
+        val attrs = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_ASSISTANCE_ACCESSIBILITY)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+            .build()
+        val format = AudioFormat.Builder()
+            .setSampleRate(rate)
+            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+            .build()
+
+        return try {
+            val builder = AudioTrack.Builder()
+                .setAudioAttributes(attrs)
+                .setAudioFormat(format)
+                .setBufferSizeInBytes(bufferBytes)
+                .setTransferMode(AudioTrack.MODE_STREAM)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                builder.setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
+            }
+            val track = builder.build()
+            if (track.state == AudioTrack.STATE_INITIALIZED) track else {
+                track.release()
+                null
+            }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun resolveOutputRoute(): Map<String, Any> {
+        val devices = audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+        for (device in devices) {
+            when (device.type) {
+                AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+                AudioDeviceInfo.TYPE_WIRED_HEADSET,
+                AudioDeviceInfo.TYPE_USB_HEADSET,
+                -> return mapOf(
+                    "connected" to true,
+                    "routeType" to "wired",
+                    "label" to "Wired earphones connected",
+                )
+
+                AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
+                AudioDeviceInfo.TYPE_BLUETOOTH_SCO,
+                -> return mapOf(
+                    "connected" to true,
+                    "routeType" to "bluetooth",
+                    "label" to "Bluetooth earphones connected",
+                )
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                device.type == AudioDeviceInfo.TYPE_BLE_HEADSET
+            ) {
+                return mapOf(
+                    "connected" to true,
+                    "routeType" to "bluetooth",
+                    "label" to "Bluetooth LE earphones connected",
+                )
+            }
+        }
+
+        return mapOf(
+            "connected" to false,
+            "routeType" to "speaker",
+            "label" to "No earphones connected",
+        )
+    }
+
+    private fun notifyOutputRoute(): Map<String, Any> {
+        val route = getOutputRoute()
+        emit(
+            mapOf(
+                "type" to "route",
+                "connected" to (route["connected"] ?: false),
+                "routeType" to (route["routeType"] ?: "speaker"),
+                "label" to (route["label"] ?: "No earphones connected"),
+            ),
+        )
+        return route
+    }
+
+    private fun registerDeviceCallback() {
+        if (!deviceCallbackRegistered) {
+            audioManager.registerAudioDeviceCallback(deviceCallback, mainHandler)
+            deviceCallbackRegistered = true
+        }
+    }
+
+    private fun unregisterDeviceCallback() {
+        if (deviceCallbackRegistered) {
+            audioManager.unregisterAudioDeviceCallback(deviceCallback)
+            deviceCallbackRegistered = false
+        }
+    }
+
     private fun selectLowLatencyConfig(): Pair<Int, Int>? {
         val preferredRate = audioManager
             .getProperty(AudioManager.PROPERTY_OUTPUT_SAMPLE_RATE)
@@ -256,7 +478,6 @@ class AudioCaptureManager(
                 AudioFormat.ENCODING_PCM_16BIT,
             )
             if (minBuffer > 0) {
-                // Compact buffer tuned for low latency while avoiding underruns.
                 return Pair(rate, minBuffer * 2)
             }
         }
