@@ -67,7 +67,15 @@ class MainActivity : FlutterActivity() {
                         val noiseReduction = (call.argument<Double>("noiseReduction"))
                             ?: AudioCaptureManager.DEFAULT_NOISE_REDUCTION
                         val limiterEnabled = (call.argument<Boolean>("limiterEnabled")) ?: true
-                        manager.setProcessingParams(amplification, noiseReduction, limiterEnabled)
+                        val speechFocus = (call.argument<Boolean>("speechFocus")) ?: true
+                        val mode = (call.argument<String>("mode")) ?: "Conversation"
+                        manager.setProcessingParams(
+                            amplification = amplification,
+                            noiseReduction = noiseReduction,
+                            limiterEnabled = limiterEnabled,
+                            speechFocus = speechFocus,
+                            mode = mode,
+                        )
                         result.success(null)
                     }
                     else -> result.notImplemented()

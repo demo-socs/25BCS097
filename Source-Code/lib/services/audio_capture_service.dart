@@ -141,6 +141,8 @@ abstract class AudioCaptureService {
     required double amplification,
     required double noiseReduction,
     bool limiterEnabled = true,
+    bool speechFocus = true,
+    String mode = 'Conversation',
   });
 }
 
@@ -211,12 +213,16 @@ class PlatformAudioCaptureService extends AudioCaptureService {
     required double amplification,
     required double noiseReduction,
     bool limiterEnabled = true,
+    bool speechFocus = true,
+    String mode = 'Conversation',
   }) async {
     try {
       await _channel.invokeMethod<void>('setProcessingParams', {
         'amplification': amplification,
         'noiseReduction': noiseReduction,
         'limiterEnabled': limiterEnabled,
+        'speechFocus': speechFocus,
+        'mode': mode,
       });
     } on PlatformException {
       // Safe no-op.

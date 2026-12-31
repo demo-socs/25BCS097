@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/responsive.dart';
+import '../models/listening_mode.dart';
 import '../services/audio_capture_service.dart';
 import '../services/microphone_permission_service.dart';
 import '../services/speech_amplifier.dart';
@@ -30,8 +31,6 @@ class ListeningScreen extends StatefulWidget {
 }
 
 class _ListeningScreenState extends State<ListeningScreen> with WidgetsBindingObserver {
-  static const _modes = ['Conversation', 'Outdoor', 'Quiet', 'Focus'];
-
   StreamSubscription<AudioCaptureEvent>? _captureSubscription;
   AudioCaptureState _captureState = AudioCaptureState.idle;
   AudioOutputRoute _outputRoute = const AudioOutputRoute.unknown();
@@ -42,9 +41,10 @@ class _ListeningScreenState extends State<ListeningScreen> with WidgetsBindingOb
   double _inputLevel = 0.0;
   bool _limiterActive = false;
   bool _noiseSuppressionActive = false;
-  double _amplification = SpeechAmplifierDefaults.defaultGainLevel;
-  double _noiseReduction = SpeechAmplifierDefaults.defaultNoiseReduction;
-  bool _limiterEnabled = true;
+  double _amplification = ListeningModes.conversation.amplification;
+  double _noiseReduction = ListeningModes.conversation.noiseReduction;
+  bool _limiterEnabled = ListeningModes.conversation.limiterEnabled;
+  bool _speechFocus = ListeningModes.conversation.speechFocus;
   late String _mode;
 
   bool get _isListening => _captureState == AudioCaptureState.running;
@@ -52,7 +52,12 @@ class _ListeningScreenState extends State<ListeningScreen> with WidgetsBindingOb
   @override
   void initState() {
     super.initState();
-    _mode = widget.selectedMode;
+    final initialPreset = ListeningModes.byName(widget.selectedMode);
+    _mode = initialPreset.name;
+    _amplification = initialPreset.amplification;
+    _noiseReduction = initialPreset.noiseReduction;
+    _limiterEnabled = initialPreset.limiterEnabled;
+    _speechFocus = initialPreset.speechFocus;
     WidgetsBinding.instance.addObserver(this);
     _captureSubscription = widget.captureService.events.listen(
       _handleCaptureEvent,
@@ -136,9 +141,16 @@ class _ListeningScreenState extends State<ListeningScreen> with WidgetsBindingOb
     });
   }
 
-  void _selectMode(String mode) {
-    setState(() => _mode = mode);
-    widget.onModeChanged?.call(mode);
+  void _selectMode(ListeningModePreset preset) {
+    setState(() {
+      _mode = preset.name;
+      _amplification = preset.amplification;
+      _noiseReduction = preset.noiseReduction;
+      _limiterEnabled = preset.limiterEnabled;
+      _speechFocus = preset.speechFocus;
+    });
+    _pushProcessingParams();
+    widget.onModeChanged?.call(preset.name);
   }
 
   Future<void> _toggleListening() async {
@@ -181,6 +193,8 @@ class _ListeningScreenState extends State<ListeningScreen> with WidgetsBindingOb
         amplification: _amplification,
         noiseReduction: _noiseReduction,
         limiterEnabled: _limiterEnabled,
+        speechFocus: _speechFocus,
+        mode: _mode,
       );
       if (!mounted) return;
       setState(() {
@@ -236,6 +250,8 @@ class _ListeningScreenState extends State<ListeningScreen> with WidgetsBindingOb
         amplification: _amplification,
         noiseReduction: _noiseReduction,
         limiterEnabled: _limiterEnabled,
+        speechFocus: _speechFocus,
+        mode: _mode,
       ),
     );
   }
@@ -245,6 +261,7 @@ class _ListeningScreenState extends State<ListeningScreen> with WidgetsBindingOb
       _amplification = SpeechAmplifierDefaults.defaultGainLevel;
       _noiseReduction = SpeechAmplifierDefaults.defaultNoiseReduction;
       _limiterEnabled = true;
+      _speechFocus = _mode == ListeningModes.conversation.name;
     });
     _pushProcessingParams();
   }
@@ -534,13 +551,19 @@ class _ListeningScreenState extends State<ListeningScreen> with WidgetsBindingOb
                 spacing: AppSpacing.sm,
                 runSpacing: AppSpacing.sm,
                 children: [
-                  for (final mode in _modes)
+                  for (final preset in ListeningModes.all)
                     ChoiceChip(
-                      label: Text(mode),
-                      selected: _mode == mode,
-                      onSelected: (_) => _selectMode(mode),
+                      label: Text(preset.name),
+                      selected: _mode == preset.name,
+                      onSelected: (_) => _selectMode(preset),
                     ),
                 ],
+              ),
+              const SizedBox(height: AppSpacing.md),
+              AppFeatureTile(
+                icon: _speechFocus ? Icons.record_voice_over_rounded : Icons.tune_rounded,
+                title: '$_mode mode',
+                subtitle: ListeningModes.byName(_mode).description,
               ),
               const SizedBox(height: AppSpacing.xxl),
               AppSectionHeader(

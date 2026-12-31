@@ -61,6 +61,12 @@ class AudioCaptureManager(
     private var limiterEnabled = true
 
     @Volatile
+    private var speechFocus = true
+
+    @Volatile
+    private var activeMode = "Conversation"
+
+    @Volatile
     private var earphonesConnected = false
 
     private var audioRecord: AudioRecord? = null
@@ -128,10 +134,14 @@ class AudioCaptureManager(
         amplification: Double,
         noiseReduction: Double,
         limiterEnabled: Boolean = true,
+        speechFocus: Boolean = true,
+        mode: String = "Conversation",
     ) {
         this.amplification = amplification.coerceIn(0.0, 1.0)
         this.noiseReduction = noiseReduction.coerceIn(0.0, 1.0)
         this.limiterEnabled = limiterEnabled
+        this.speechFocus = speechFocus
+        this.activeMode = mode
         try {
             hardwareNoiseSuppressor?.enabled = this.noiseReduction > 0.05
         } catch (_: IllegalStateException) {
@@ -309,10 +319,11 @@ class AudioCaptureManager(
                             val gainSmooth = if (targetGain > smoothedGain) 0.25 else 0.03
                             smoothedGain += (targetGain - smoothedGain) * gainSmooth
 
-                            // Subtle high-frequency presence tilt keeps consonants crisp.
+                            // Stronger high-frequency presence tilt when speechFocus (e.g. Conversation mode) is active.
+                            val presenceWeight = if (speechFocus) 0.20 else 0.10
                             val presence = speechNorm - prevSpeech
                             prevSpeech = speechNorm
-                            denoised = (speechNorm + presence * (0.12 * suppression * smoothedGain)) * smoothedGain
+                            denoised = (speechNorm + presence * (presenceWeight * suppression * smoothedGain)) * smoothedGain
                         } else {
                             smoothedGain = 1.0
                             prevSpeech = speechNorm
@@ -390,6 +401,8 @@ class AudioCaptureManager(
     fun statusSnapshot(state: String = if (isCapturing.get()) "running" else "idle"): Map<String, Any> {
         return mapOf(
             "state" to state,
+            "mode" to activeMode,
+            "speechFocus" to speechFocus,
             "sampleRate" to sampleRate,
             "bufferSizeBytes" to bufferSizeBytes,
             "route" to getOutputRoute(),
