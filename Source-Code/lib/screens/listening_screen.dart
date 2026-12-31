@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../core/responsive.dart';
 import '../services/audio_capture_service.dart';
 import '../services/microphone_permission_service.dart';
+import '../services/speech_amplifier.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_components.dart';
 
@@ -39,8 +40,10 @@ class _ListeningScreenState extends State<ListeningScreen> with WidgetsBindingOb
   String? _captureError;
   String? _focusNotice;
   double _inputLevel = 0.0;
-  double _amplification = 0.45;
-  double _noiseReduction = 0.55;
+  bool _limiterActive = false;
+  double _amplification = SpeechAmplifierDefaults.defaultGainLevel;
+  double _noiseReduction = SpeechAmplifierDefaults.defaultNoiseReduction;
+  bool _limiterEnabled = true;
   late String _mode;
 
   bool get _isListening => _captureState == AudioCaptureState.running;
@@ -98,10 +101,14 @@ class _ListeningScreenState extends State<ListeningScreen> with WidgetsBindingOb
       if (event.level != null) {
         _inputLevel = event.level!;
       }
+      if (event.limiterActive != null) {
+        _limiterActive = event.limiterActive!;
+      }
       if (event.state != null) {
         _captureState = event.state!;
         if (_captureState != AudioCaptureState.running) {
           _inputLevel = 0.0;
+          _limiterActive = false;
         }
       }
       if (event.route != null) {
@@ -168,6 +175,7 @@ class _ListeningScreenState extends State<ListeningScreen> with WidgetsBindingOb
       await widget.captureService.updateProcessingParams(
         amplification: _amplification,
         noiseReduction: _noiseReduction,
+        limiterEnabled: _limiterEnabled,
       );
       if (!mounted) return;
       setState(() {
@@ -215,6 +223,25 @@ class _ListeningScreenState extends State<ListeningScreen> with WidgetsBindingOb
         ],
       ),
     );
+  }
+
+  void _pushProcessingParams() {
+    unawaited(
+      widget.captureService.updateProcessingParams(
+        amplification: _amplification,
+        noiseReduction: _noiseReduction,
+        limiterEnabled: _limiterEnabled,
+      ),
+    );
+  }
+
+  void _resetToSafeDefaults() {
+    setState(() {
+      _amplification = SpeechAmplifierDefaults.defaultGainLevel;
+      _noiseReduction = SpeechAmplifierDefaults.defaultNoiseReduction;
+      _limiterEnabled = true;
+    });
+    _pushProcessingParams();
   }
 
   Widget _buildOutputRouteCard(BuildContext context) {
@@ -416,7 +443,30 @@ class _ListeningScreenState extends State<ListeningScreen> with WidgetsBindingOb
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text('Live input level', style: textTheme.labelMedium),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text('Live input level', style: textTheme.labelMedium),
+                          if (_limiterActive)
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: AppSpacing.sm,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppColors.warning.withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(AppRadii.pill),
+                              ),
+                              child: Text(
+                                'Limiter engaged',
+                                style: textTheme.bodySmall?.copyWith(
+                                  color: AppColors.warning,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
                       const SizedBox(height: AppSpacing.sm),
                       ClipRRect(
                         borderRadius: BorderRadius.circular(AppRadii.pill),
@@ -465,9 +515,13 @@ class _ListeningScreenState extends State<ListeningScreen> with WidgetsBindingOb
                 ],
               ),
               const SizedBox(height: AppSpacing.xxl),
-              const AppSectionHeader(
+              AppSectionHeader(
                 title: 'Sound Controls',
-                subtitle: 'Fine-tune comfort and clarity',
+                subtitle: 'Adjustable speech gain with clipping protection',
+                trailing: TextButton(
+                  onPressed: _resetToSafeDefaults,
+                  child: const Text('Safe defaults'),
+                ),
               ),
               const SizedBox(height: AppSpacing.md),
               AppSurfaceCard(
@@ -478,9 +532,9 @@ class _ListeningScreenState extends State<ListeningScreen> with WidgetsBindingOb
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text('Amplification', style: textTheme.titleMedium),
+                        Text('Speech amplification', style: textTheme.titleMedium),
                         Text(
-                          '${(_amplification * 100).round()}%',
+                          '+${SpeechAmplifierDefaults.gainDbFromSlider(_amplification).toStringAsFixed(1)} dB',
                           style: textTheme.titleSmall?.copyWith(color: colors.primary),
                         ),
                       ],
@@ -489,12 +543,7 @@ class _ListeningScreenState extends State<ListeningScreen> with WidgetsBindingOb
                       value: _amplification,
                       onChanged: (v) {
                         setState(() => _amplification = v);
-                        unawaited(
-                          widget.captureService.updateProcessingParams(
-                            amplification: _amplification,
-                            noiseReduction: _noiseReduction,
-                          ),
-                        );
+                        _pushProcessingParams();
                       },
                     ),
                     const Divider(height: AppSpacing.xxl),
@@ -512,12 +561,23 @@ class _ListeningScreenState extends State<ListeningScreen> with WidgetsBindingOb
                       value: _noiseReduction,
                       onChanged: (v) {
                         setState(() => _noiseReduction = v);
-                        unawaited(
-                          widget.captureService.updateProcessingParams(
-                            amplification: _amplification,
-                            noiseReduction: _noiseReduction,
-                          ),
-                        );
+                        _pushProcessingParams();
+                      },
+                    ),
+                    const Divider(height: AppSpacing.xxl),
+                    SwitchListTile.adaptive(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text('Clipping protection', style: textTheme.titleMedium),
+                      subtitle: Text(
+                        _limiterEnabled
+                            ? 'Soft limiter prevents distortion above -0.5 dBFS'
+                            : 'Soft limiter off (hard ceiling still enforced)',
+                        style: textTheme.bodySmall,
+                      ),
+                      value: _limiterEnabled,
+                      onChanged: (enabled) {
+                        setState(() => _limiterEnabled = enabled);
+                        _pushProcessingParams();
                       },
                     ),
                   ],

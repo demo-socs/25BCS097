@@ -19,6 +19,7 @@ import android.os.Process
 import androidx.core.content.ContextCompat
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
+import kotlin.math.pow
 import kotlin.math.sqrt
 
 /**
@@ -28,21 +29,34 @@ import kotlin.math.sqrt
  * - Verifies RECORD_AUDIO permission before opening AudioRecord.
  * - Routes processed audio strictly to wired or supported Bluetooth earphones.
  * - Automatically pauses playback when earphones disconnect to prevent feedback.
- * - Applies amplification, noise-floor reduction, and peak limiting.
+ * - Applies speech-band rumble reduction, adjustable dB gain, noise-floor
+ *   attenuation, and soft-knee clipping protection with safe default levels.
  */
 class AudioCaptureManager(
     private val context: Context,
     private val onEvent: (Map<String, Any>) -> Unit,
 ) {
+    companion object {
+        const val DEFAULT_GAIN_LEVEL = 0.35
+        const val DEFAULT_NOISE_REDUCTION = 0.55
+        const val MAX_GAIN_DB = 18.0
+        const val SOFT_KNEE_THRESHOLD = 0.72
+        const val HARD_CEILING = 0.94
+        private const val SPEECH_HPF_ALPHA = 0.975 // ~180 Hz rumble filter at 48 kHz
+    }
+
     private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private val mainHandler = Handler(Looper.getMainLooper())
     private val isCapturing = AtomicBoolean(false)
 
     @Volatile
-    private var amplification = 0.45
+    private var amplification = DEFAULT_GAIN_LEVEL
 
     @Volatile
-    private var noiseReduction = 0.55
+    private var noiseReduction = DEFAULT_NOISE_REDUCTION
+
+    @Volatile
+    private var limiterEnabled = true
 
     @Volatile
     private var earphonesConnected = false
@@ -107,9 +121,14 @@ class AudioCaptureManager(
         notifyOutputRoute()
     }
 
-    fun setProcessingParams(amplification: Double, noiseReduction: Double) {
+    fun setProcessingParams(
+        amplification: Double,
+        noiseReduction: Double,
+        limiterEnabled: Boolean = true,
+    ) {
         this.amplification = amplification.coerceIn(0.0, 1.0)
         this.noiseReduction = noiseReduction.coerceIn(0.0, 1.0)
+        this.limiterEnabled = limiterEnabled
     }
 
     fun getOutputRoute(): Map<String, Any> {
@@ -203,6 +222,8 @@ class AudioCaptureManager(
             val samples = ShortArray((bufferSizeBytes / 2).coerceAtLeast(256))
             val output = ShortArray(samples.size)
             var lastEmitTime = 0L
+            var hpfPrevIn = 0.0
+            var hpfPrevOut = 0.0
 
             while (isCapturing.get()) {
                 val read = try {
@@ -226,23 +247,40 @@ class AudioCaptureManager(
                 }
 
                 if (read > 0) {
-                    val gain = 1.0 + (amplification * 2.0) // Safe 1.0x to 3.0x boost
-                    val gateThreshold = (noiseReduction * 900.0).toInt()
+                    val gainDb = amplification * MAX_GAIN_DB
+                    val linearGain = 10.0.pow(gainDb / 20.0)
+                    val gateThreshold = noiseReduction * 0.028
+                    val useLimiter = limiterEnabled
                     var sumSquares = 0.0
+                    var limiterEngaged = false
 
                     for (i in 0 until read) {
-                        val raw = samples[i].toInt()
-                        val normalized = raw / 32768.0
-                        sumSquares += normalized * normalized
+                        val rawNorm = samples[i].toDouble() / 32768.0
+                        sumSquares += rawNorm * rawNorm
 
-                        // Gentle noise-floor attenuation + safe peak limiting.
-                        val attenuated = if (abs(raw) < gateThreshold) {
-                            (raw * 0.25)
+                        // Mild high-pass filter to reduce low rumble below speech fundamentals.
+                        val speechNorm = SPEECH_HPF_ALPHA * (hpfPrevOut + rawNorm - hpfPrevIn)
+                        hpfPrevIn = rawNorm
+                        hpfPrevOut = speechNorm
+
+                        // Gentle noise-floor attenuation for quiet background hiss.
+                        val denoised = if (abs(speechNorm) < gateThreshold) {
+                            speechNorm * 0.25
                         } else {
-                            raw.toDouble()
+                            speechNorm
                         }
-                        val boosted = (attenuated * gain).coerceIn(-32000.0, 32000.0)
-                        output[i] = boosted.toInt().toShort()
+
+                        var amplified = denoised * linearGain
+                        if (useLimiter && abs(amplified) > SOFT_KNEE_THRESHOLD) {
+                            limiterEngaged = true
+                            val sign = if (amplified < 0.0) -1.0 else 1.0
+                            val headroom = HARD_CEILING - SOFT_KNEE_THRESHOLD
+                            val excess = abs(amplified) - SOFT_KNEE_THRESHOLD
+                            amplified = sign * (SOFT_KNEE_THRESHOLD + (headroom * (excess / (headroom + excess))))
+                        }
+
+                        val safeOut = amplified.coerceIn(-HARD_CEILING, HARD_CEILING)
+                        output[i] = (safeOut * 32767.0).toInt().toShort()
                     }
 
                     // Strict feedback prevention: only write output when earphones are connected.
@@ -262,7 +300,13 @@ class AudioCaptureManager(
                     if (now - lastEmitTime >= 60L) {
                         lastEmitTime = now
                         val rms = sqrt(sumSquares / read).coerceIn(0.0, 1.0)
-                        emit(mapOf("type" to "level", "level" to rms))
+                        emit(
+                            mapOf(
+                                "type" to "level",
+                                "level" to rms,
+                                "limiterActive" to limiterEngaged,
+                            ),
+                        )
                     }
                 }
             }

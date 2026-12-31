@@ -42,6 +42,7 @@ class AudioCaptureEvent {
   const AudioCaptureEvent._({
     this.state,
     this.level,
+    this.limiterActive,
     this.focusStatus,
     this.route,
     this.errorCode,
@@ -49,7 +50,8 @@ class AudioCaptureEvent {
   });
 
   const AudioCaptureEvent.state(AudioCaptureState state) : this._(state: state);
-  const AudioCaptureEvent.level(double level) : this._(level: level);
+  const AudioCaptureEvent.level(double level, {bool limiterActive = false})
+      : this._(level: level, limiterActive: limiterActive);
   const AudioCaptureEvent.focus(String status) : this._(focusStatus: status);
   const AudioCaptureEvent.route(AudioOutputRoute route) : this._(route: route);
   const AudioCaptureEvent.error(String code, String message)
@@ -57,6 +59,7 @@ class AudioCaptureEvent {
 
   final AudioCaptureState? state;
   final double? level;
+  final bool? limiterActive;
   final String? focusStatus;
   final AudioOutputRoute? route;
   final String? errorCode;
@@ -77,7 +80,10 @@ class AudioCaptureEvent {
       case 'level':
         final value = raw['level'];
         if (value is num) {
-          return AudioCaptureEvent.level(value.toDouble().clamp(0.0, 1.0));
+          return AudioCaptureEvent.level(
+            value.toDouble().clamp(0.0, 1.0),
+            limiterActive: raw['limiterActive'] == true,
+          );
         }
         return null;
       case 'focus':
@@ -124,6 +130,7 @@ abstract class AudioCaptureService {
   Future<void> updateProcessingParams({
     required double amplification,
     required double noiseReduction,
+    bool limiterEnabled = true,
   });
 }
 
@@ -193,11 +200,13 @@ class PlatformAudioCaptureService extends AudioCaptureService {
   Future<void> updateProcessingParams({
     required double amplification,
     required double noiseReduction,
+    bool limiterEnabled = true,
   }) async {
     try {
       await _channel.invokeMethod<void>('setProcessingParams', {
         'amplification': amplification,
         'noiseReduction': noiseReduction,
+        'limiterEnabled': limiterEnabled,
       });
     } on PlatformException {
       // Safe no-op.

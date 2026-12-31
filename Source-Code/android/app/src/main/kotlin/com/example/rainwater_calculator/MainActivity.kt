@@ -62,9 +62,12 @@ class MainActivity : FlutterActivity() {
                     "getStatus" -> result.success(manager.statusSnapshot())
                     "getOutputRoute" -> result.success(manager.getOutputRoute())
                     "setProcessingParams" -> {
-                        val amplification = (call.argument<Double>("amplification")) ?: 0.45
-                        val noiseReduction = (call.argument<Double>("noiseReduction")) ?: 0.55
-                        manager.setProcessingParams(amplification, noiseReduction)
+                        val amplification = (call.argument<Double>("amplification"))
+                            ?: AudioCaptureManager.DEFAULT_GAIN_LEVEL
+                        val noiseReduction = (call.argument<Double>("noiseReduction"))
+                            ?: AudioCaptureManager.DEFAULT_NOISE_REDUCTION
+                        val limiterEnabled = (call.argument<Boolean>("limiterEnabled")) ?: true
+                        manager.setProcessingParams(amplification, noiseReduction, limiterEnabled)
                         result.success(null)
                     }
                     else -> result.notImplemented()

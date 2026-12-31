@@ -69,6 +69,7 @@ class _FakeAudioCaptureService extends AudioCaptureService {
   Future<void> updateProcessingParams({
     required double amplification,
     required double noiseReduction,
+    bool limiterEnabled = true,
   }) async {
     lastAmplification = amplification;
     lastNoiseReduction = noiseReduction;
