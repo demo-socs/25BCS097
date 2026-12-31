@@ -6,6 +6,7 @@ import '../core/responsive.dart';
 import '../services/test_tone_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_components.dart';
+import '../widgets/screening_results_card.dart';
 
 enum _ScreeningStatus { idle, running, paused, completed }
 
@@ -325,50 +326,9 @@ class _HearingTestScreenState extends State<HearingTestScreen> {
                     ],
                     if (_status == _ScreeningStatus.completed) ...[
                       const SizedBox(height: AppSpacing.lg),
-                      AppSurfaceCard(
-                        backgroundColor: AppColors.success.withValues(alpha: 0.08),
-                        borderColor: AppColors.success.withValues(alpha: 0.35),
-                        padding: const EdgeInsets.all(AppSpacing.lg),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text('Preliminary response summary', style: textTheme.titleMedium),
-                            const SizedBox(height: AppSpacing.xs),
-                            Text(
-                              'Heard ${summary.heardCount} of ${summary.totalPrompts} prompts '
-                              '(Left: ${summary.leftEarHeard}/4 · Right: ${summary.rightEarHeard}/4 · '
-                              'Avg response: ${summary.averageResponseTimeMs} ms).',
-                              style: textTheme.bodyMedium,
-                            ),
-                            const SizedBox(height: AppSpacing.md),
-                            for (final response in summary.responses)
-                              Padding(
-                                padding: const EdgeInsets.symmetric(vertical: 2),
-                                child: Row(
-                                  children: [
-                                    Icon(
-                                      response.heard
-                                          ? Icons.check_circle_rounded
-                                          : Icons.cancel_rounded,
-                                      size: 16,
-                                      color: response.heard ? AppColors.success : colors.error,
-                                    ),
-                                    const SizedBox(width: AppSpacing.sm),
-                                    Expanded(
-                                      child: Text(
-                                        '${response.ear} · ${response.frequencyLabel}',
-                                        style: textTheme.bodySmall,
-                                      ),
-                                    ),
-                                    Text(
-                                      '${response.responseTimeMs} ms',
-                                      style: textTheme.bodySmall,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                          ],
-                        ),
+                      ScreeningResultsCard(
+                        summary: summary,
+                        onRetake: _startOrResume,
                       ),
                     ],
                     const SizedBox(height: AppSpacing.xl),
@@ -376,14 +336,11 @@ class _HearingTestScreenState extends State<HearingTestScreen> {
                       spacing: AppSpacing.sm,
                       runSpacing: AppSpacing.sm,
                       children: [
-                        if (_status == _ScreeningStatus.idle ||
-                            _status == _ScreeningStatus.completed)
+                        if (_status == _ScreeningStatus.idle)
                           FilledButton.icon(
                             onPressed: _startOrResume,
                             icon: const Icon(Icons.play_arrow_rounded),
-                            label: Text(
-                              _status == _ScreeningStatus.completed ? 'Restart' : 'Start',
-                            ),
+                            label: const Text('Start'),
                           ),
                         if (_status == _ScreeningStatus.running)
                           FilledButton.tonalIcon(
