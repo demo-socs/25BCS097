@@ -15,6 +15,7 @@ class DashboardScreen extends StatelessWidget {
     this.onOpenTvMode,
     this.onOpenCrowdMode,
     this.onOpenAudioProfiles,
+    this.onOpenHistory,
     this.onOpenProfile,
     this.onOpenSettings,
     this.userName,
@@ -29,6 +30,7 @@ class DashboardScreen extends StatelessWidget {
   final VoidCallback? onOpenTvMode;
   final VoidCallback? onOpenCrowdMode;
   final VoidCallback? onOpenAudioProfiles;
+  final VoidCallback? onOpenHistory;
   final VoidCallback? onOpenProfile;
   final VoidCallback? onOpenSettings;
   final String? userName;
@@ -172,6 +174,12 @@ class DashboardScreen extends StatelessWidget {
                     title: 'Audio Profiles',
                     subtitle: 'Create, edit, select, save, and delete your sound presets.',
                     onTap: onOpenAudioProfiles ?? () => _showComingSoon(context, 'Audio Profiles'),
+                  ),
+                  AppFeatureTile(
+                    icon: Icons.history_rounded,
+                    title: 'History',
+                    subtitle: 'View and delete saved session details and screening summaries.',
+                    onTap: onOpenHistory ?? () => _showComingSoon(context, 'History'),
                   ),
                   AppFeatureTile(
                     icon: Icons.person_outline_rounded,

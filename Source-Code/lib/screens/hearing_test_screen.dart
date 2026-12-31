@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../core/responsive.dart';
+import '../services/local_history_store.dart';
 import '../services/test_tone_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/app_components.dart';
@@ -30,10 +31,12 @@ class HearingTestScreen extends StatefulWidget {
     super.key,
     this.onBack,
     this.testToneService = const PlatformTestToneService(),
+    this.historyStore,
   });
 
   final VoidCallback? onBack;
   final TestToneService testToneService;
+  final LocalHistoryStore? historyStore;
 
   @override
   State<HearingTestScreen> createState() => _HearingTestScreenState();
@@ -156,6 +159,22 @@ class _HearingTestScreenState extends State<HearingTestScreen> {
       if (_currentStepIndex + 1 >= _steps.length) {
         _stepTimer?.cancel();
         _status = _ScreeningStatus.completed;
+        final summary = ScreeningSessionSummary(_responses);
+        if (widget.historyStore != null) {
+          unawaited(
+            widget.historyStore!.addScreening(
+              ScreeningHistoryRecord(
+                id: DateTime.now().microsecondsSinceEpoch.toString(),
+                heardCount: summary.heardCount,
+                totalPrompts: summary.totalPrompts,
+                leftEarHeard: summary.leftEarHeard,
+                rightEarHeard: summary.rightEarHeard,
+                averageResponseTimeMs: summary.averageResponseTimeMs,
+                timestamp: DateTime.now(),
+              ),
+            ),
+          );
+        }
       } else {
         _currentStepIndex++;
       }

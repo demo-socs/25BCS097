@@ -6,6 +6,7 @@ import '../core/responsive.dart';
 import '../models/listening_mode.dart';
 import '../models/tone_settings.dart';
 import '../services/audio_capture_service.dart';
+import '../services/local_history_store.dart';
 import '../services/microphone_permission_service.dart';
 import '../services/mode_settings_store.dart';
 import '../services/speech_amplifier.dart';
@@ -22,6 +23,7 @@ class ListeningScreen extends StatefulWidget {
     this.captureService = const PlatformAudioCaptureService(),
     this.toneStore,
     this.modeSettingsStore,
+    this.historyStore,
   });
 
   final VoidCallback? onBack;
@@ -31,6 +33,7 @@ class ListeningScreen extends StatefulWidget {
   final AudioCaptureService captureService;
   final ToneSettingsStore? toneStore;
   final ModeSettingsStore? modeSettingsStore;
+  final LocalHistoryStore? historyStore;
 
   @override
   State<ListeningScreen> createState() => _ListeningScreenState();
@@ -53,6 +56,7 @@ class _ListeningScreenState extends State<ListeningScreen> with WidgetsBindingOb
   bool _speechFocus = ListeningModes.conversation.speechFocus;
   late final ToneSettingsStore _toneStore;
   late final ModeSettingsStore _modeStore;
+  DateTime? _sessionStartedAt;
   ToneSettings _tone = TonePresets.balanced;
   late String _mode;
 
@@ -239,6 +243,7 @@ class _ListeningScreenState extends State<ListeningScreen> with WidgetsBindingOb
         _outputRoute = route;
         _captureState = AudioCaptureState.running;
         _captureError = null;
+        _sessionStartedAt = DateTime.now();
       });
     } else {
       setState(() {
@@ -250,6 +255,23 @@ class _ListeningScreenState extends State<ListeningScreen> with WidgetsBindingOb
   }
 
   Future<void> _stopCapture({required AudioCaptureState nextState}) async {
+    final startedAt = _sessionStartedAt;
+    _sessionStartedAt = null;
+    if (startedAt != null && widget.historyStore != null) {
+      final durationSec = DateTime.now().difference(startedAt).inSeconds.clamp(0, 86400);
+      unawaited(
+        widget.historyStore!.addSession(
+          ListeningSessionRecord(
+            id: DateTime.now().microsecondsSinceEpoch.toString(),
+            mode: _mode,
+            durationSeconds: durationSec,
+            amplification: _amplification,
+            noiseReduction: _noiseReduction,
+            timestamp: DateTime.now(),
+          ),
+        ),
+      );
+    }
     await widget.captureService.stop();
     if (!mounted) return;
     setState(() {
