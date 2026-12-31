@@ -1,20 +1,21 @@
-# Source-Code/
+# HearMore (`Source-Code`)
 
-The Flutter application lives here. All `flutter` commands run from this folder.
+Flutter + native Android source code for **HearMore**, an accessible personal listening assistant.
 
+## Structure
+- `lib/core/` — Responsive layout breakpoints and container (`responsive.dart`)
+- `lib/models/` — Audio profiles, listening modes, TV EQ profiles, Crowd profiles, Tone settings
+- `lib/screens/` — Splash, Onboarding, Login/Register/Account, Dashboard, Listening, TV Mode, Crowd Mode, Hearing Screening, Audio Profiles, History, Settings
+- `lib/services/` — Native audio capture & permission bridges, test tone service, DSP helpers, local offline stores
+- `lib/theme/` — Blue-and-white Material 3 light/dark & high-contrast themes
+- `lib/widgets/` — Reusable accessible components and screening results card
+- `android/app/src/main/kotlin/.../` — `MainActivity.kt`, `AudioCaptureManager.kt`, `TestTonePlayer.kt`
+- `test/` — 18 unit & widget test suites (43 tests)
+
+## Commands
 ```powershell
-cd Source-Code
 flutter pub get
-flutter run -d chrome --web-port=8080
-flutter run            # Android device / emulator
+flutter analyze
+flutter test
 flutter build apk --release
 ```
-
-## Starting a new project here
-
-If this folder is empty, scaffold the app in place:
-
-```powershell
-flutter create . --project-name <your_app> --org com.example --platforms=android,web
-```
-

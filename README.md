@@ -1,167 +1,78 @@
-# <App Name>
+# HearMore
 
-> **Chest No:** `<Chest Number>`  
-> **Platform:** Android (Flutter)  
-> **Latest Release:** `v1.0.0` — `apk/<AppName>.apk`  
-> **Status:** `<Completed / Prototype / In Progress>`
-
----
-
-## Description
-
-<!-- Write a clear, engaging 6–8 line description covering:
-  1. What the app is and the real-world problem it solves.
-  2. Who the target users are.
-  3. Core workflows (what a user can actually do end-to-end).
-  4. What makes the experience smooth, safe, or practical.
-  5. Whether it runs offline/locally or connects to a backend.
-  6. The overall design approach (e.g., accessible Material 3 UI). -->
-
-`<Line 1: Introduce the app and the problem it addresses.>`
-`<Line 2: Explain who the primary users are and how they benefit.>`
-`<Line 3: Describe the core end-to-end workflow.>`
-`<Line 4: Highlight key capabilities such as search, filtering, tracking, or alerts.>`
-`<Line 5: Explain data storage/persistence and offline support.>`
-`<Line 6: Mention the UI/UX design focus (accessibility, clarity, light/dark mode).>`
-`<Line 7: Note privacy, validation, or safety safeguards included.>`
-`<Line 8: Summarize the current scope (e.g., local demo vs. live multi-user backend).>`
+> **App Name:** HearMore  
+> **Platform:** Android (Flutter `3.50.4` / Dart `3.14.4`)  
+> **Package ID:** `com.example.rainwater_calculator`  
+> **Release APK:** `apk/hearmore-1.0.0.apk` (`52.77 MB`)  
+> **Status:** Built & Verified (`flutter analyze`: 0 issues, `flutter test`: 43/43 passed)
 
 ---
 
-## Outcome
+## 1. Overview
 
-<!-- Summarize the concrete results achieved by this application in 3–5 lines or bullets. -->
-
-- **User Impact:** `<How the app simplifies, speeds up, or improves the target task.>`
-- **Functional Deliverable:** `<Fully working Flutter prototype with X screens, local persistence, and release APK.>`
-- **Quality & Reliability:** `<Verified with flutter analyze, unit/widget tests, and device/emulator testing.>`
+**HearMore** is an accessible, offline-first personal listening assistant for Android. It helps users hear speech more clearly in everyday, TV, and noisy crowd environments using real-time microphone amplification, adaptive background noise suppression, 3-band tone shaping, custom audio profiles, and an uncalibrated preliminary hearing screening tool.
 
 ---
 
-## Technology Used
+## 2. Key Parameters & Limits
 
-| Category | Technology / Tool |
-|---|---|
-| **Framework & Language** | Flutter, Dart |
-| **UI & Design** | Material 3 (`ThemeData`, light/dark themes, responsive layout) |
-| **State Management** | `<e.g., Provider / Riverpod / ChangeNotifier>` |
-| **Local Storage / DB** | `<e.g., SQLite (sqflite) / SharedPreferences / Hive>` |
-| **Media & Device APIs** | `<e.g., image_picker, path_provider, notifications, location>` |
-| **Testing & Quality** | `flutter_test`, `flutter analyze` |
-| **Version Control** | Git, GitHub (`commit-progression-changelog-builder` workflow) |
-
----
-
-## Key Features
-
-- **<Feature 1 Name>:** `<1–2 line explanation of what it does and why it matters.>`
-- **<Feature 2 Name>:** `<1–2 line explanation.>`
-- **<Feature 3 Name>:** `<1–2 line explanation.>`
-- **<Feature 4 Name>:** `<1–2 line explanation.>`
-- **<Feature 5 Name>:** `<1–2 line explanation.>`
-- **<Feature 6 Name>:** `<1–2 line explanation.>`
-
----
-
-## Screenshots
-
-<!-- Replace or add screenshots saved inside assets/screenshots/ -->
-
-| App Shell | `<Screen 2>` | `<Screen 3>` |
-| :---: | :---: | :---: |
-| ![App Shell](assets/screenshots/01-app-shell.png) | `<!-- assets/screenshots/02-...png -->` | `<!-- assets/screenshots/03-...png -->` |
-
----
-
-## App Icon (Optional)
-
-To set a custom Android app icon:
-1. Upload a square PNG image to `assets/icon.png` (recommended `1024×1024`).
-2. Run inside `Source-Code/`:
-   ```bash
-   flutter pub get
-   dart run flutter_launcher_icons
-   ```
-3. Rebuild the app/APK.
-
-> **No image?** Just leave it — if `assets/icon.png` isn't added, the default Flutter icon stays as-is and nothing breaks.
-
----
-
-## Latest Release & APK
-
-- **Version:** `v1.0.0`
-- **Build Command:** `flutter build apk --release`
-- **APK File:** [`apk/`](apk/) → `apk/<AppName>.apk`
-- **Changelog Entry:** See the top section of [CHANGELOG.md](CHANGELOG.md) for the latest release notes and commit progression.
-
----
-
-## Project Structure
-
-```text
-.
-├── Source-Code/        # Flutter application (lib/, android/, web/, test/, pubspec.yaml)
-├── apk/                # Compiled release APK build output
-├── assets/
-│   └── screenshots/    # App screenshots embedded in README & documentation
-├── .agents/            # Commit progression changelog builder skill
-├── setup/              # Setup scripts (setup.ps1, setup.sh) & workflow instructions
-├── CHANGELOG.md        # Two-commit progression log & release history
-└── README.md           # Project overview & latest release documentation
-```
-
----
-
-## Getting Started (How to Run)
-
-### Prerequisites
-- Flutter SDK (latest stable)
-- Android Studio / Android SDK & JDK (for Android builds)
-- Git
-
-### Run Locally
-```bash
-# 1. Clone the repository
-git clone <your-repo-url>
-cd <repo-folder>
-
-# 2. Install Flutter dependencies
-cd Source-Code
-flutter pub get
-
-# 3. Run the app
-flutter run
-```
-
-### Build Release APK
-```bash
-cd Source-Code
-flutter build apk --release
-```
-Copy the generated APK from `Source-Code/build/app/outputs/flutter-apk/app-release.apk` into `apk/<AppName>.apk`.
-
----
-
-## Testing & Verification
-
-| Check | Command | Result |
+| Parameter | Range / Value | Purpose |
 |---|---|---|
-| Static Analysis | `flutter analyze` | `<PASS / Notes>` |
-| Unit & Widget Tests | `flutter test` | `<PASS / X tests passed>` |
-| Release Build | `flutter build apk --release` | `<PASS / File size>` |
-| Device / Emulator Test | `flutter run` | `<Device model & notes>` |
+| **Speech Amplification Gain** | `0.0 dB` to `+18.0 dB` (safe default `35%` / `+6.3 dB`) | Boosts speech clarity without harsh distortion |
+| **Soft-Knee Limiter & Ceiling** | Knee at `0.72`, hard cap `0.94` (`~-0.5 dBFS`) | Prevents digital clipping and sudden loud spikes |
+| **Adaptive Noise Suppression** | `0%` to `100%` (default `55%`), attack `~2 ms`, release `~70 ms` | Attenuates steady background noise while preserving consonants |
+| **3-Band Tone EQ** | Bass (`~250 Hz`), Midrange, Treble (`~2.5 kHz`), `-6.0` to `+6.0 dB` | Real-time tonal shaping with saved presets (`Balanced`, `Voice Boost`, `Warm`, `Bright`) |
+| **TV Mode 5-Band EQ** | `120 Hz`, `400 Hz`, `1 kHz`, `3 kHz`, `8 kHz` (`-6` to `+6 dB`) | Dialogue-focused television presets (`Dialogue`, `Balanced`, `Night`, `Cinema`) |
+| **Crowd Mode Attenuation** | `80%–90%` noise suppression + ambient attenuation (`Café`, `Restaurant`, `Street`, `Transit`) | Reduces steady chatter and wind/traffic rumble |
+| **Test Tone Safe Limits** | `250–8000 Hz`, duration `200–2500 ms`, amplitude cap `0.25` (`~-12 dBFS`) | Protects ears during uncalibrated preliminary screening |
+| **Accessibility Targets** | Buttons `>= 52 dp`, icons `>= 48x48 dp`, cards `>= 56 dp`, Large Text `>= 1.2x` | Comfortable touch targets and readable scaling |
 
 ---
 
-## Limitations & Future Scope
+## 3. Sequence of Coding (Development Progression)
 
-- **Current Limitations:** `<e.g., Local demo data only; no live cloud backend or push notifications yet.>`
-- **Future Enhancements:** `<e.g., Cloud sync, authentication, real-time notifications, analytics.>`
+1. **Design System & Responsive Shell (`6e90312`):** Created the blue-and-white Material 3 color tokens, typography scale, spacing/radii, and responsive `NavigationBar` / `NavigationRail` layout.
+2. **Splash & Onboarding (`7a9f844`):** Built the branded HearMore splash screen and 3-page onboarding explaining amplification, noise reduction, and listening modes.
+3. **Authentication (`710c981`):** Added Login, Registration, and Account/Logout screens with input validation, per-user salted hashing, constant-time checks, and attempt rate limiting.
+4. **Dashboard & 5-Tab Navigation (`d1180d8`, `825d918`):** Built the Home dashboard shortcuts and 5-tab navigation (`Home`, `Listening`, `Hearing Test`, `Profile`, `Settings`) with tab-history back navigation.
+5. **Microphone Permission & Low-Latency Capture (`913f8ff`, `35e30ed`):** Added explicit permission rationale/denial handling and Android `AudioRecord` capture with lifecycle pause/release and `AudioFocus` handling.
+6. **Earphone Routing & Feedback Guard (`4aa43e7`):** Added low-latency `AudioTrack` playback routed strictly to wired or supported Bluetooth earphones, muting immediately on disconnect.
+7. **Real-Time DSP (`9a6bebd`, `23a8839`, `4a7e132`):** Implemented speech amplification with soft-knee clipping protection, zero-delay adaptive noise suppression + Android `NoiseSuppressor`, and Conversation Mode wiring.
+8. **TV Mode, Crowd Mode & 3-Band EQ (`13b8b1c`, `ac85459`, `95b60df`):** Built dedicated TV (5-band EQ + input source guide) and Crowd modules, plus Bass/Midrange/Treble controls with persistent tone presets.
+9. **Preliminary Hearing Screening (`b341d0e`, `4bd640b`, `094c427`):** Built screening instructions, Start/Pause/Resume/Stop controls, safe stereo `TestTonePlayer`, response tracking, results summary, retakes, and uncalibrated disclaimer.
+10. **Profiles, Mode Persistence, Settings, History & Accessibility (`53bb32d`, `08a59a5`, `f2125f7`, `422a933`):** Added audio profile CRUD, per-mode saved engine settings, full Settings (Audio, Theme, Permissions, Privacy, Clear Location Data), metadata-only History, and Large Text / High Contrast / Semantics.
+11. **Audit, Fixes, Release Config & APK Build (`3ea3101`, `62ac537`, `075896f`):** Fixed audio teardown race conditions, tightened capture buffer latency, resolved layout overflows, configured `key.properties` release signing, passed all 43 tests, and built `app-release.apk`.
 
 ---
 
-## Changelog
+## 4. Technical Aspects
 
-Every milestone is tracked using a two-commit progression workflow.  
-View the full history in [CHANGELOG.md](CHANGELOG.md).
+- **Frontend (Flutter / Dart):** Material 3 UI (`lib/theme/app_theme.dart`), responsive breakpoints (`lib/core/responsive.dart`), reusable cards/tiles/grids (`lib/widgets/app_components.dart`), and modular screens & stores.
+- **Native Android Audio Engine (`AudioCaptureManager.kt`, `TestTonePlayer.kt`, `MainActivity.kt`):**
+  - Low-latency `AudioRecord` (`VOICE_RECOGNITION`, mono PCM 16-bit) paired with `AudioTrack` (`PERFORMANCE_MODE_LOW_LATENCY`, `USAGE_ASSISTANCE_ACCESSIBILITY`).
+  - Real-time sample-by-sample DSP pipeline: ~180 Hz rumble HPF → zero-delay adaptive noise suppressor (+ hardware `NoiseSuppressor` when available) → 3-band EQ → dB gain → soft-knee limiter.
+  - `AudioDeviceCallback` monitors wired/USB/Bluetooth (`A2DP`, `SCO`, `BLE_HEADSET`) outputs and mutes playback on disconnect to prevent acoustic feedback.
+  - `MethodChannel` + `EventChannel` bridge for permissions, audio capture, live RMS metering, and stereo test tones.
+- **Local Persistence:** Offline-first `SharedPreferences` stores for auth session, audio profiles, mode settings, tone presets, app/privacy settings, and metadata-only history.
+- **Release & Signing:** Configured in `Source-Code/android/app/build.gradle.kts` to read gitignored `android/key.properties` when present, falling back to debug signing when absent.
+
+---
+
+## 5. End-User Aspects
+
+- **Clarity & Accessibility:** High-readability blue-and-white palette, Light/Dark/System themes, **High Contrast** mode, **Large Text** (`>= 1.2x`), screen-reader `Semantics` labels, and large `48–56 dp` touch targets.
+- **Safety & Privacy by Design:**
+  - Never requests microphone access or captures audio without explicit user action and permission rationale.
+  - Never saves raw audio or conversation content; History stores numeric session metadata and screening summaries only.
+  - Dedicated **Clear location data** control in Privacy settings.
+  - Screening clearly states it is **uncalibrated and not a medical diagnosis**.
+  - Earphone-only playback prevents speaker-to-microphone howling.
+
+---
+
+## 6. Outcome
+
+- **Static Analysis:** `flutter analyze` passed with **0 issues**.
+- **Automated Tests:** `flutter test` passed **43/43 tests** across 18 test files (`accessibility_test`, `audio_profiles_test`, `auth_test`, `crowd_mode_test`, `hearing_test_screen_test`, `listening_mode_test`, `listening_permission_test`, `local_history_test`, `mode_settings_store_test`, `noise_suppressor_test`, `onboarding_test`, `screening_results_card_test`, `settings_screen_test`, `speech_amplifier_test`, `test_tone_service_test`, `tone_settings_test`, `tv_mode_test`, `widget_test`).
+- **Release APK:** Built and verified with `apksigner` at `Source-Code/build/app/outputs/flutter-apk/app-release.apk` and copied to `apk/hearmore-1.0.0.apk` (`52.77 MB`, currently signed with Android debug fallback until `android/key.properties` is provided).
+- **Pending Hardware Verification:** Real-device audio latency, microphone quality, and wired/Bluetooth earphone routing remain to be tested on a physical Android device with earphones attached.
