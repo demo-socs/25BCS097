@@ -5,18 +5,32 @@ import 'screens/calculator_screen.dart';
 import 'screens/dashboard_screen.dart';
 import 'screens/guide_screen.dart';
 import 'screens/history_screen.dart';
+import 'screens/onboarding_screen.dart';
+import 'screens/splash_screen.dart';
 import 'theme/app_theme.dart';
 
 class RainWaterApp extends StatefulWidget {
-  const RainWaterApp({super.key});
+  const RainWaterApp({super.key, this.skipIntro = false});
+
+  /// Allows tests or direct launches to bypass splash and onboarding.
+  final bool skipIntro;
 
   @override
   State<RainWaterApp> createState() => _RainWaterAppState();
 }
 
+enum _AppFlow { splash, onboarding, home }
+
 class _RainWaterAppState extends State<RainWaterApp> {
   final ThemeMode _themeMode = ThemeMode.system;
   int _selectedIndex = 0;
+  late _AppFlow _flow;
+
+  @override
+  void initState() {
+    super.initState();
+    _flow = widget.skipIntro ? _AppFlow.home : _AppFlow.splash;
+  }
 
   static const _destinations = [
     (
@@ -50,18 +64,28 @@ class _RainWaterAppState extends State<RainWaterApp> {
       const GuideScreen(),
     ];
 
+    final Widget currentScreen = switch (_flow) {
+      _AppFlow.splash => SplashScreen(
+          onFinished: () => setState(() => _flow = _AppFlow.onboarding),
+        ),
+      _AppFlow.onboarding => OnboardingScreen(
+          onComplete: () => setState(() => _flow = _AppFlow.home),
+        ),
+      _AppFlow.home => _AppShell(
+          selectedIndex: _selectedIndex,
+          onDestinationSelected: (index) => setState(() => _selectedIndex = index),
+          destinations: _destinations,
+          pages: pages,
+        ),
+    };
+
     return MaterialApp(
-      title: 'RainWater Calculator',
+      title: 'HearMore',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,
       themeMode: _themeMode,
-      home: _AppShell(
-        selectedIndex: _selectedIndex,
-        onDestinationSelected: (index) => setState(() => _selectedIndex = index),
-        destinations: _destinations,
-        pages: pages,
-      ),
+      home: currentScreen,
     );
   }
 }
