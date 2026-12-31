@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:rainwater_calculator/models/tv_audio_profile.dart';
 import 'package:rainwater_calculator/screens/tv_mode_screen.dart';
@@ -45,6 +46,10 @@ class _FakeTvCaptureService extends AudioCaptureService {
 }
 
 void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
   test('TvAudioProfiles.dialogue configures 5 bands focused on TV speech', () {
     const dialogue = TvAudioProfiles.dialogue;
     expect(dialogue.bands.length, 5);

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:rainwater_calculator/screens/listening_screen.dart';
 import 'package:rainwater_calculator/services/audio_capture_service.dart';
@@ -33,16 +34,15 @@ class _FakePermissionService extends MicrophonePermissionService {
 class _FakeAudioCaptureService extends AudioCaptureService {
   _FakeAudioCaptureService({
     this.startResult = const AudioCaptureStartResult.ok(sampleRate: 48000),
-    this.route = const AudioOutputRoute(
-      connected: true,
-      routeType: 'wired',
-      label: 'Wired earphones connected',
-    ),
   });
 
   final _controller = StreamController<AudioCaptureEvent>.broadcast();
   AudioCaptureStartResult startResult;
-  AudioOutputRoute route;
+  AudioOutputRoute route = const AudioOutputRoute(
+    connected: true,
+    routeType: 'wired',
+    label: 'Wired earphones connected',
+  );
   int startCount = 0;
   int stopCount = 0;
   double? lastAmplification;
@@ -84,6 +84,10 @@ class _FakeAudioCaptureService extends AudioCaptureService {
 }
 
 void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
   testWidgets('Does not request microphone permission without user action', (tester) async {
     final service = _FakePermissionService(MicrophonePermissionStatus.granted);
     final capture = _FakeAudioCaptureService();
@@ -158,6 +162,7 @@ void main() {
     expect(find.text('Open Settings'), findsOneWidget);
     expect(find.text('Ready to listen'), findsOneWidget);
 
+    await tester.ensureVisible(find.text('Open Settings'));
     await tester.tap(find.text('Open Settings'));
     expect(service.openedSettings, isTrue);
   });

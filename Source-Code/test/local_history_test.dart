@@ -1,11 +1,15 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:rainwater_calculator/screens/history_screen.dart';
 import 'package:rainwater_calculator/services/local_history_store.dart';
 import 'package:rainwater_calculator/theme/app_theme.dart';
 
 void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
   test('LocalHistoryStore saves, loads, deletes, and clears metadata records', () async {
     final store = LocalHistoryStore();
     final now = DateTime.now();

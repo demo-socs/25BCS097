@@ -27,7 +27,6 @@ class _HistoryScreenState extends State<HistoryScreen> {
   late final LocalHistoryStore _store;
   List<ListeningSessionRecord> _sessions = const [];
   List<ScreeningHistoryRecord> _screenings = const [];
-  bool _loading = true;
 
   @override
   void initState() {
@@ -43,7 +42,6 @@ class _HistoryScreenState extends State<HistoryScreen> {
     setState(() {
       _sessions = sessions;
       _screenings = screenings;
-      _loading = false;
     });
   }
 
@@ -122,9 +120,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
             ),
         ],
       ),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : SingleChildScrollView(
+      body: SingleChildScrollView(
               child: ResponsiveContainer(
                 maxWidth: 760,
                 child: Column(

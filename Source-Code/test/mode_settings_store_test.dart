@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:rainwater_calculator/models/crowd_mode_profile.dart';
 import 'package:rainwater_calculator/models/tv_audio_profile.dart';
@@ -50,6 +51,10 @@ class _CapturingAudioService extends AudioCaptureService {
 }
 
 void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
   test('ModeSettingsStore saves, restores, and applies Conversation, TV, and Crowd settings',
       () async {
     final store = ModeSettingsStore();

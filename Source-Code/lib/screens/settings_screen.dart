@@ -38,7 +38,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
   late final AppSettingsStore _store;
   AppSettingsData _settings = const AppSettingsData();
   MicrophonePermissionStatus _micStatus = MicrophonePermissionStatus.denied;
-  bool _loading = true;
 
   @override
   void initState() {
@@ -54,7 +53,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     setState(() {
       _settings = loaded;
       _micStatus = mic;
-      _loading = false;
     });
   }
 
@@ -135,9 +133,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
         title: const Text('Settings'),
       ),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : SingleChildScrollView(
+      body: SingleChildScrollView(
               child: ResponsiveContainer(
                 maxWidth: 760,
                 child: Column(

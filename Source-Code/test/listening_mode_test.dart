@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:rainwater_calculator/models/listening_mode.dart';
 import 'package:rainwater_calculator/screens/listening_screen.dart';
@@ -47,6 +48,10 @@ class _RecordingCaptureService extends AudioCaptureService {
 }
 
 void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
   test('Conversation preset enables speech-focused amplification and strong noise reduction', () {
     const mode = ListeningModes.conversation;
     expect(mode.name, 'Conversation');
@@ -68,6 +73,7 @@ void main() {
       ),
     );
 
+    await tester.ensureVisible(find.text('Conversation'));
     await tester.tap(find.text('Conversation'));
     await tester.pump();
 

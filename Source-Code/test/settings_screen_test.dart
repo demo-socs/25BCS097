@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:rainwater_calculator/screens/settings_screen.dart';
 import 'package:rainwater_calculator/services/app_settings_store.dart';
@@ -24,6 +25,10 @@ class _FakeMicPermission extends MicrophonePermissionService {
 }
 
 void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
   test('AppSettingsStore saves preferences and clears location data', () async {
     final store = AppSettingsStore();
     await store.save(const AppSettingsData(storedLocationCount: 3, shareDiagnostics: true));

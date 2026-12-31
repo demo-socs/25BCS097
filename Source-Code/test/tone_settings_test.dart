@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:rainwater_calculator/models/tone_settings.dart';
 import 'package:rainwater_calculator/screens/listening_screen.dart';
@@ -45,6 +46,10 @@ class _FakeToneCaptureService extends AudioCaptureService {
 }
 
 void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
   test('ToneSettings serializes and clamps values cleanly', () async {
     final original = TonePresets.voiceBoost;
     final restored = ToneSettings.fromJson(original.toJson());
@@ -86,12 +91,14 @@ void main() {
     expect(find.text('Midrange'), findsOneWidget);
     expect(find.text('Treble'), findsOneWidget);
 
+    await tester.ensureVisible(find.text('Voice Boost'));
     await tester.tap(find.text('Voice Boost'));
     await tester.pump();
     expect(capture.lastBassDb, closeTo(-2.0, 0.001));
     expect(capture.lastMidDb, closeTo(4.0, 0.001));
     expect(capture.lastTrebleDb, closeTo(2.5, 0.001));
 
+    await tester.ensureVisible(find.text('Save'));
     await tester.tap(find.text('Save'));
     await tester.pump();
     final saved = await store.load();

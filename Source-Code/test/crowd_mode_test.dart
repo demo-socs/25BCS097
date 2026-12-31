@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:rainwater_calculator/models/crowd_mode_profile.dart';
 import 'package:rainwater_calculator/screens/crowd_mode_screen.dart';
@@ -45,6 +46,10 @@ class _FakeCrowdCaptureService extends AudioCaptureService {
 }
 
 void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
   test('CrowdModeProfiles enable strong noise suppression and speech focus', () {
     for (final preset in CrowdModeProfiles.all) {
       expect(preset.speechFocus, isTrue);

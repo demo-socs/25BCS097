@@ -51,6 +51,7 @@ void main() {
     expect(find.text('Heard'), findsOneWidget);
     expect(find.text('Missed'), findsOneWidget);
 
+    await tester.ensureVisible(find.text('Retake screening'));
     await tester.tap(find.text('Retake screening'));
     expect(retaken, isTrue);
   });

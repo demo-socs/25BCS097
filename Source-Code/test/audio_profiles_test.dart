@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:rainwater_calculator/models/audio_profile.dart';
 import 'package:rainwater_calculator/screens/profiles_screen.dart';
@@ -43,6 +44,10 @@ class _FakeProfilesCaptureService extends AudioCaptureService {
 }
 
 void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
   test('AudioProfileStore creates, edits, selects, and deletes profiles', () async {
     final store = AudioProfileStore();
     final initial = await store.loadProfiles();

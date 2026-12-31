@@ -227,8 +227,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                 : const Text('Create account'),
                           ),
                           const SizedBox(height: AppSpacing.md),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
+                          Wrap(
+                            alignment: WrapAlignment.center,
+                            crossAxisAlignment: WrapCrossAlignment.center,
                             children: [
                               Text('Already have an account?', style: textTheme.bodyMedium),
                               TextButton(

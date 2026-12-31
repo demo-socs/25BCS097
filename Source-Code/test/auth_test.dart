@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:rainwater_calculator/screens/account_screen.dart';
 import 'package:rainwater_calculator/screens/login_screen.dart';
@@ -8,6 +9,9 @@ import 'package:rainwater_calculator/services/auth_service.dart';
 import 'package:rainwater_calculator/theme/app_theme.dart';
 
 void main() {
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
   group('AuthValidators', () {
     test('validates names, emails, and passwords', () {
       expect(AuthValidators.validateName(''), isNotNull);
