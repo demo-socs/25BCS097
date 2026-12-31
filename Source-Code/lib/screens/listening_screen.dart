@@ -95,6 +95,7 @@ class _ListeningScreenState extends State<ListeningScreen> with WidgetsBindingOb
     super.didUpdateWidget(oldWidget);
     if (oldWidget.selectedMode != widget.selectedMode) {
       _mode = widget.selectedMode;
+      unawaited(_restoreModeIfSupported(_mode));
     }
   }
 

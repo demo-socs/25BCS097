@@ -21,6 +21,7 @@ class TestTonePlayer {
     }
 
     private val isPlaying = AtomicBoolean(false)
+    private val trackLock = Any()
     private var playbackThread: Thread? = null
     private var audioTrack: AudioTrack? = null
 
@@ -91,7 +92,9 @@ class TestTonePlayer {
             return
         }
 
-        audioTrack = track
+        synchronized(trackLock) {
+            audioTrack = track
+        }
         isPlaying.set(true)
 
         playbackThread = Thread({
@@ -105,9 +108,16 @@ class TestTonePlayer {
             } catch (_: Exception) {
                 // Safe cleanup if interrupted or released.
             } finally {
-                if (isPlaying.compareAndSet(true, false)) {
-                    releaseTrack(track)
+                isPlaying.set(false)
+                val toRelease = synchronized(trackLock) {
+                    if (audioTrack === track) {
+                        audioTrack = null
+                        track
+                    } else {
+                        null
+                    }
                 }
+                toRelease?.let { releaseTrack(it) }
             }
         }, "HearMoreTestTone").apply {
             isDaemon = true
@@ -126,11 +136,12 @@ class TestTonePlayer {
                 Thread.currentThread().interrupt()
             }
         }
-        val track = audioTrack
-        audioTrack = null
-        if (track != null) {
-            releaseTrack(track)
+        val toRelease = synchronized(trackLock) {
+            val current = audioTrack
+            audioTrack = null
+            current
         }
+        toRelease?.let { releaseTrack(it) }
     }
 
     fun release() {

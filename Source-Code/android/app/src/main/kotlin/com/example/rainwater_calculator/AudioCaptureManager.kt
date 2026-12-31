@@ -50,6 +50,7 @@ class AudioCaptureManager(
     private val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
     private val mainHandler = Handler(Looper.getMainLooper())
     private val isCapturing = AtomicBoolean(false)
+    private val stateLock = Any()
 
     @Volatile
     private var amplification = DEFAULT_GAIN_LEVEL
@@ -464,8 +465,18 @@ class AudioCaptureManager(
             }
         }
 
-        val track = audioTrack
-        audioTrack = null
+        val track: AudioTrack?
+        val suppressor: NoiseSuppressor?
+        val record: AudioRecord?
+        synchronized(stateLock) {
+            track = audioTrack
+            audioTrack = null
+            suppressor = hardwareNoiseSuppressor
+            hardwareNoiseSuppressor = null
+            record = audioRecord
+            audioRecord = null
+        }
+
         if (track != null) {
             try {
                 if (track.playState == AudioTrack.PLAYSTATE_PLAYING) {
@@ -479,8 +490,6 @@ class AudioCaptureManager(
             }
         }
 
-        val suppressor = hardwareNoiseSuppressor
-        hardwareNoiseSuppressor = null
         if (suppressor != null) {
             try {
                 suppressor.release()
@@ -489,8 +498,6 @@ class AudioCaptureManager(
             }
         }
 
-        val record = audioRecord
-        audioRecord = null
         if (record != null) {
             try {
                 if (record.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
@@ -638,7 +645,9 @@ class AudioCaptureManager(
                 AudioFormat.ENCODING_PCM_16BIT,
             )
             if (minBuffer > 0) {
-                return Pair(rate, minBuffer * 2)
+                // Tight buffer reduces round-trip latency while preserving stability.
+                val compact = if (minBuffer >= 2048) minBuffer else minBuffer * 2
+                return Pair(rate, compact)
             }
         }
         return null
