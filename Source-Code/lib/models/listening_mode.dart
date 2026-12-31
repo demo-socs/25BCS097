@@ -71,12 +71,23 @@ abstract final class ListeningModes {
     speechFocus: true,
   );
 
+  static const ListeningModePreset crowd = ListeningModePreset(
+    id: 'crowd',
+    name: 'Crowd',
+    description: 'Strong chatter suppression and speech focus for busy public environments.',
+    amplification: 0.42,
+    noiseReduction: 0.84,
+    limiterEnabled: true,
+    speechFocus: true,
+  );
+
   static const List<ListeningModePreset> all = [
     conversation,
     outdoor,
     quiet,
     focus,
     tv,
+    crowd,
   ];
 
   static ListeningModePreset byName(String name) {

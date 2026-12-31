@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'core/responsive.dart';
 import 'screens/account_screen.dart';
+import 'screens/crowd_mode_screen.dart';
 import 'screens/dashboard_screen.dart';
 import 'screens/hearing_test_screen.dart';
 import 'screens/listening_screen.dart';
@@ -25,7 +26,7 @@ class RainWaterApp extends StatefulWidget {
   State<RainWaterApp> createState() => _RainWaterAppState();
 }
 
-enum _AppFlow { splash, onboarding, login, register, tvMode, home }
+enum _AppFlow { splash, onboarding, login, register, tvMode, crowdMode, home }
 
 class _RainWaterAppState extends State<RainWaterApp> {
   static const int _homeIndex = 0;
@@ -188,6 +189,7 @@ class _RainWaterAppState extends State<RainWaterApp> {
         onOpenScreening: () => _selectTab(_hearingTestIndex),
         onOpenModes: () => _selectTab(_listeningIndex),
         onOpenTvMode: () => setState(() => _flow = _AppFlow.tvMode),
+        onOpenCrowdMode: () => setState(() => _flow = _AppFlow.crowdMode),
         onOpenProfile: () => _selectTab(_profileIndex),
         onOpenSettings: () => _selectTab(_settingsIndex),
         userName: _currentUser?.name,
@@ -225,6 +227,10 @@ class _RainWaterAppState extends State<RainWaterApp> {
       _AppFlow.tvMode => TvModeScreen(
           onBack: () => setState(() => _flow = _AppFlow.home),
           onProfileApplied: (profile) => setState(() => _activeMode = 'TV'),
+        ),
+      _AppFlow.crowdMode => CrowdModeScreen(
+          onBack: () => setState(() => _flow = _AppFlow.home),
+          onProfileApplied: (profile) => setState(() => _activeMode = 'Crowd'),
         ),
       _AppFlow.home => PopScope(
           canPop: !_canNavigateBack,

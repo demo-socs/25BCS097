@@ -13,6 +13,7 @@ class DashboardScreen extends StatelessWidget {
     this.onOpenScreening,
     this.onOpenModes,
     this.onOpenTvMode,
+    this.onOpenCrowdMode,
     this.onOpenProfile,
     this.onOpenSettings,
     this.userName,
@@ -25,6 +26,7 @@ class DashboardScreen extends StatelessWidget {
   final VoidCallback? onOpenScreening;
   final VoidCallback? onOpenModes;
   final VoidCallback? onOpenTvMode;
+  final VoidCallback? onOpenCrowdMode;
   final VoidCallback? onOpenProfile;
   final VoidCallback? onOpenSettings;
   final String? userName;
@@ -156,6 +158,12 @@ class DashboardScreen extends StatelessWidget {
                     title: 'TV Mode',
                     subtitle: 'Dialogue equalizer, TV profile, and supported input guide.',
                     onTap: onOpenTvMode ?? () => _showComingSoon(context, 'TV Mode'),
+                  ),
+                  AppFeatureTile(
+                    icon: Icons.groups_rounded,
+                    title: 'Crowd Mode',
+                    subtitle: 'Strong noise suppression and speech focus for busy places.',
+                    onTap: onOpenCrowdMode ?? () => _showComingSoon(context, 'Crowd Mode'),
                   ),
                   AppFeatureTile(
                     icon: Icons.person_outline_rounded,
