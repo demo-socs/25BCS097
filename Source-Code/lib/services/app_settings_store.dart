@@ -9,6 +9,8 @@ class AppSettingsData {
     this.feedbackPrevention = true,
     this.lowLatencyAudio = true,
     this.shareDiagnostics = false,
+    this.largeText = false,
+    this.highContrast = false,
     this.locationDataClearedAt,
     this.storedLocationCount = 0,
   });
@@ -17,6 +19,8 @@ class AppSettingsData {
   final bool feedbackPrevention;
   final bool lowLatencyAudio;
   final bool shareDiagnostics;
+  final bool largeText;
+  final bool highContrast;
   final DateTime? locationDataClearedAt;
   final int storedLocationCount;
 
@@ -25,6 +29,8 @@ class AppSettingsData {
     bool? feedbackPrevention,
     bool? lowLatencyAudio,
     bool? shareDiagnostics,
+    bool? largeText,
+    bool? highContrast,
     DateTime? locationDataClearedAt,
     bool clearLocationTimestamp = false,
     int? storedLocationCount,
@@ -34,6 +40,8 @@ class AppSettingsData {
       feedbackPrevention: feedbackPrevention ?? this.feedbackPrevention,
       lowLatencyAudio: lowLatencyAudio ?? this.lowLatencyAudio,
       shareDiagnostics: shareDiagnostics ?? this.shareDiagnostics,
+      largeText: largeText ?? this.largeText,
+      highContrast: highContrast ?? this.highContrast,
       locationDataClearedAt:
           clearLocationTimestamp ? null : (locationDataClearedAt ?? this.locationDataClearedAt),
       storedLocationCount: storedLocationCount ?? this.storedLocationCount,
@@ -45,6 +53,8 @@ class AppSettingsData {
         'feedbackPrevention': feedbackPrevention,
         'lowLatencyAudio': lowLatencyAudio,
         'shareDiagnostics': shareDiagnostics,
+        'largeText': largeText,
+        'highContrast': highContrast,
         'locationDataClearedAt': locationDataClearedAt?.toIso8601String(),
         'storedLocationCount': storedLocationCount,
       };
@@ -56,6 +66,8 @@ class AppSettingsData {
       feedbackPrevention: map['feedbackPrevention'] != false,
       lowLatencyAudio: map['lowLatencyAudio'] != false,
       shareDiagnostics: map['shareDiagnostics'] == true,
+      largeText: map['largeText'] == true,
+      highContrast: map['highContrast'] == true,
       locationDataClearedAt:
           clearedRaw is String ? DateTime.tryParse(clearedRaw) : null,
       storedLocationCount:

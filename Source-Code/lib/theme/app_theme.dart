@@ -170,7 +170,8 @@ abstract final class AppTheme {
         style: FilledButton.styleFrom(
           backgroundColor: AppColors.primaryBlue,
           foregroundColor: AppColors.pureWhite,
-          minimumSize: const Size(0, 48),
+          minimumSize: const Size(0, 52),
+          tapTargetSize: MaterialTapTargetSize.padded,
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl, vertical: AppSpacing.md),
           textStyle: textTheme.labelLarge,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadii.md)),
@@ -179,11 +180,18 @@ abstract final class AppTheme {
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: AppColors.primaryBlue,
-          minimumSize: const Size(0, 48),
+          minimumSize: const Size(0, 52),
+          tapTargetSize: MaterialTapTargetSize.padded,
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl, vertical: AppSpacing.md),
           textStyle: textTheme.labelLarge,
           side: const BorderSide(color: AppColors.lightBorder, width: 1.2),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadii.md)),
+        ),
+      ),
+      iconButtonTheme: IconButtonThemeData(
+        style: IconButton.styleFrom(
+          minimumSize: const Size(48, 48),
+          tapTargetSize: MaterialTapTargetSize.padded,
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
@@ -291,7 +299,8 @@ abstract final class AppTheme {
         style: FilledButton.styleFrom(
           backgroundColor: const Color(0xFF64B5F6),
           foregroundColor: AppColors.darkBackground,
-          minimumSize: const Size(0, 48),
+          minimumSize: const Size(0, 52),
+          tapTargetSize: MaterialTapTargetSize.padded,
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl, vertical: AppSpacing.md),
           textStyle: textTheme.labelLarge,
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadii.md)),
@@ -300,11 +309,18 @@ abstract final class AppTheme {
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           foregroundColor: const Color(0xFF90CAF9),
-          minimumSize: const Size(0, 48),
+          minimumSize: const Size(0, 52),
+          tapTargetSize: MaterialTapTargetSize.padded,
           padding: const EdgeInsets.symmetric(horizontal: AppSpacing.xl, vertical: AppSpacing.md),
           textStyle: textTheme.labelLarge,
           side: const BorderSide(color: AppColors.darkBorder, width: 1.2),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadii.md)),
+        ),
+      ),
+      iconButtonTheme: IconButtonThemeData(
+        style: IconButton.styleFrom(
+          minimumSize: const Size(48, 48),
+          tapTargetSize: MaterialTapTargetSize.padded,
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
@@ -362,6 +378,76 @@ abstract final class AppTheme {
         color: AppColors.darkBorder,
         thickness: 1,
         space: 1,
+      ),
+    );
+  }
+
+  /// High-contrast light theme for maximum readability and accessibility.
+  static ThemeData get highContrastLight {
+    final base = light;
+    final colors = base.colorScheme.copyWith(
+      primary: const Color(0xFF003B8E),
+      onPrimary: AppColors.pureWhite,
+      surface: AppColors.pureWhite,
+      onSurface: const Color(0xFF000000),
+      onSurfaceVariant: const Color(0xFF1A293C),
+      outlineVariant: const Color(0xFF003B8E),
+      surfaceContainerHighest: const Color(0xFFDCEBFF),
+    );
+    return base.copyWith(
+      colorScheme: colors,
+      scaffoldBackgroundColor: AppColors.pureWhite,
+      textTheme: _buildTextTheme(const Color(0xFF000000), const Color(0xFF1A293C)),
+      cardTheme: base.cardTheme.copyWith(
+        color: AppColors.pureWhite,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadii.lg),
+          side: const BorderSide(color: Color(0xFF003B8E), width: 2),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: const Color(0xFF003B8E),
+          minimumSize: const Size(0, 52),
+          tapTargetSize: MaterialTapTargetSize.padded,
+          side: const BorderSide(color: Color(0xFF003B8E), width: 2),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadii.md)),
+        ),
+      ),
+    );
+  }
+
+  /// High-contrast dark theme for maximum readability in low-light environments.
+  static ThemeData get highContrastDark {
+    final base = dark;
+    final colors = base.colorScheme.copyWith(
+      primary: const Color(0xFF90CAF9),
+      onPrimary: const Color(0xFF000000),
+      surface: const Color(0xFF000000),
+      onSurface: AppColors.pureWhite,
+      onSurfaceVariant: const Color(0xFFE1EEFF),
+      outlineVariant: const Color(0xFF90CAF9),
+      surfaceContainerHighest: const Color(0xFF0D233D),
+    );
+    return base.copyWith(
+      colorScheme: colors,
+      scaffoldBackgroundColor: const Color(0xFF000000),
+      textTheme: _buildTextTheme(AppColors.pureWhite, const Color(0xFFE1EEFF)),
+      cardTheme: base.cardTheme.copyWith(
+        color: const Color(0xFF000000),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadii.lg),
+          side: const BorderSide(color: Color(0xFF90CAF9), width: 2),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: const Color(0xFF90CAF9),
+          minimumSize: const Size(0, 52),
+          tapTargetSize: MaterialTapTargetSize.padded,
+          side: const BorderSide(color: Color(0xFF90CAF9), width: 2),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadii.md)),
+        ),
       ),
     );
   }

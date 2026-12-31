@@ -27,20 +27,26 @@ class AppSurfaceCard extends StatelessWidget {
 
     final content = Padding(padding: padding, child: child);
 
-    return Material(
-      color: backgroundColor ?? colors.surface,
-      shape: RoundedRectangleBorder(
-        borderRadius: radius,
-        side: BorderSide(color: borderColor ?? colors.outlineVariant, width: 1),
+    return Semantics(
+      button: onTap != null,
+      child: Material(
+        color: backgroundColor ?? colors.surface,
+        shape: RoundedRectangleBorder(
+          borderRadius: radius,
+          side: BorderSide(color: borderColor ?? colors.outlineVariant, width: 1),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: onTap == null
+            ? content
+            : InkWell(
+                onTap: onTap,
+                borderRadius: radius,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 56),
+                  child: content,
+                ),
+              ),
       ),
-      clipBehavior: Clip.antiAlias,
-      child: onTap == null
-          ? content
-          : InkWell(
-              onTap: onTap,
-              borderRadius: radius,
-              child: content,
-            ),
     );
   }
 }
@@ -107,10 +113,13 @@ class AppHeroBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(AppSpacing.xxl),
-      decoration: BoxDecoration(
+    return Semantics(
+      container: true,
+      label: '$eyebrow. $title${subtitle != null ? '. $subtitle' : ''}',
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(AppSpacing.xxl),
+        decoration: BoxDecoration(
         gradient: const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
@@ -164,6 +173,7 @@ class AppHeroBanner extends StatelessWidget {
           ),
         ],
       ),
+      ),
     );
   }
 }
@@ -187,8 +197,11 @@ class AppStatCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
-    return AppSurfaceCard(
-      child: Row(
+    return Semantics(
+      container: true,
+      label: '$label: $value${caption != null ? '. $caption' : ''}',
+      child: AppSurfaceCard(
+        child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
@@ -217,6 +230,7 @@ class AppStatCard extends StatelessWidget {
           ),
         ],
       ),
+      ),
     );
   }
 }
@@ -242,10 +256,13 @@ class AppFeatureTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
-    return AppSurfaceCard(
-      onTap: onTap,
-      padding: const EdgeInsets.all(AppSpacing.lg),
-      child: Row(
+    return Semantics(
+      button: onTap != null,
+      label: '$title. $subtitle',
+      child: AppSurfaceCard(
+        onTap: onTap,
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        child: Row(
         children: [
           Container(
             width: 46,
@@ -275,6 +292,7 @@ class AppFeatureTile extends StatelessWidget {
             Icon(Icons.chevron_right_rounded, color: colors.onSurfaceVariant),
           ],
         ],
+      ),
       ),
     );
   }

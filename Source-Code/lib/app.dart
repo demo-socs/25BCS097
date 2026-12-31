@@ -14,6 +14,7 @@ import 'screens/register_screen.dart';
 import 'screens/settings_screen.dart';
 import 'screens/splash_screen.dart';
 import 'screens/tv_mode_screen.dart';
+import 'services/app_settings_store.dart';
 import 'services/auth_service.dart';
 import 'services/local_history_store.dart';
 import 'services/mode_settings_store.dart';
@@ -42,7 +43,10 @@ class _RainWaterAppState extends State<RainWaterApp> {
   final AuthService _authService = AuthService();
   final ModeSettingsStore _modeSettingsStore = ModeSettingsStore();
   final LocalHistoryStore _historyStore = LocalHistoryStore();
+  final AppSettingsStore _appSettingsStore = AppSettingsStore();
   ThemeMode _themeMode = ThemeMode.system;
+  bool _largeText = false;
+  bool _highContrast = false;
   int _selectedIndex = _homeIndex;
   final List<int> _tabHistory = [_homeIndex];
   String _activeMode = 'Conversation';
@@ -81,9 +85,19 @@ class _RainWaterAppState extends State<RainWaterApp> {
   void initState() {
     super.initState();
     _flow = widget.skipIntro ? _AppFlow.home : _AppFlow.splash;
+    _restoreAccessibility();
     if (!widget.skipIntro) {
       _restoreSession();
     }
+  }
+
+  Future<void> _restoreAccessibility() async {
+    final settings = await _appSettingsStore.load();
+    if (!mounted) return;
+    setState(() {
+      _largeText = settings.largeText;
+      _highContrast = settings.highContrast;
+    });
   }
 
   Future<void> _restoreSession() async {
@@ -219,6 +233,9 @@ class _RainWaterAppState extends State<RainWaterApp> {
         themeMode: _themeMode,
         onThemeModeChanged: (mode) => setState(() => _themeMode = mode),
         onBack: backCallback,
+        settingsStore: _appSettingsStore,
+        onLargeTextChanged: (v) => setState(() => _largeText = v),
+        onHighContrastChanged: (v) => setState(() => _highContrast = v),
       ),
     ];
 
@@ -274,9 +291,18 @@ class _RainWaterAppState extends State<RainWaterApp> {
     return MaterialApp(
       title: 'HearMore',
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.light,
-      darkTheme: AppTheme.dark,
+      theme: _highContrast ? AppTheme.highContrastLight : AppTheme.light,
+      darkTheme: _highContrast ? AppTheme.highContrastDark : AppTheme.dark,
       themeMode: _themeMode,
+      builder: (context, child) {
+        final media = MediaQuery.of(context);
+        final systemScale = media.textScaler.scale(1.0);
+        final targetScale = _largeText ? (systemScale < 1.2 ? 1.2 : systemScale) : systemScale;
+        return MediaQuery(
+          data: media.copyWith(textScaler: TextScaler.linear(targetScale)),
+          child: child ?? const SizedBox.shrink(),
+        );
+      },
       home: currentScreen,
     );
   }

@@ -18,6 +18,8 @@ class SettingsScreen extends StatefulWidget {
     this.onBack,
     this.settingsStore,
     this.permissionService = const PlatformMicrophonePermissionService(),
+    this.onLargeTextChanged,
+    this.onHighContrastChanged,
   });
 
   final ThemeMode themeMode;
@@ -25,6 +27,8 @@ class SettingsScreen extends StatefulWidget {
   final VoidCallback? onBack;
   final AppSettingsStore? settingsStore;
   final MicrophonePermissionService permissionService;
+  final ValueChanged<bool>? onLargeTextChanged;
+  final ValueChanged<bool>? onHighContrastChanged;
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
@@ -226,6 +230,34 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             selected: {widget.themeMode},
                             onSelectionChanged: (selection) =>
                                 widget.onThemeModeChanged(selection.first),
+                          ),
+                          const Divider(height: AppSpacing.xl),
+                          SwitchListTile.adaptive(
+                            contentPadding: EdgeInsets.zero,
+                            title: Text('Large text', style: textTheme.titleMedium),
+                            subtitle: Text(
+                              'Increases text size across all screens for easier reading.',
+                              style: textTheme.bodySmall,
+                            ),
+                            value: _settings.largeText,
+                            onChanged: (v) {
+                              _updateSettings(_settings.copyWith(largeText: v));
+                              widget.onLargeTextChanged?.call(v);
+                            },
+                          ),
+                          const Divider(height: AppSpacing.sm),
+                          SwitchListTile.adaptive(
+                            contentPadding: EdgeInsets.zero,
+                            title: Text('High contrast', style: textTheme.titleMedium),
+                            subtitle: Text(
+                              'Sharpens borders and contrast for screen readability.',
+                              style: textTheme.bodySmall,
+                            ),
+                            value: _settings.highContrast,
+                            onChanged: (v) {
+                              _updateSettings(_settings.copyWith(highContrast: v));
+                              widget.onHighContrastChanged?.call(v);
+                            },
                           ),
                         ],
                       ),
