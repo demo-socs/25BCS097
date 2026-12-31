@@ -143,6 +143,9 @@ abstract class AudioCaptureService {
     bool limiterEnabled = true,
     bool speechFocus = true,
     String mode = 'Conversation',
+    double bassDb = 0.0,
+    double midDb = 0.0,
+    double trebleDb = 0.0,
   });
 }
 
@@ -215,6 +218,9 @@ class PlatformAudioCaptureService extends AudioCaptureService {
     bool limiterEnabled = true,
     bool speechFocus = true,
     String mode = 'Conversation',
+    double bassDb = 0.0,
+    double midDb = 0.0,
+    double trebleDb = 0.0,
   }) async {
     try {
       await _channel.invokeMethod<void>('setProcessingParams', {
@@ -223,6 +229,9 @@ class PlatformAudioCaptureService extends AudioCaptureService {
         'limiterEnabled': limiterEnabled,
         'speechFocus': speechFocus,
         'mode': mode,
+        'bassDb': bassDb,
+        'midDb': midDb,
+        'trebleDb': trebleDb,
       });
     } on PlatformException {
       // Safe no-op.

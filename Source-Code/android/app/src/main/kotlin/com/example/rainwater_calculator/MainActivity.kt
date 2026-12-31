@@ -69,12 +69,18 @@ class MainActivity : FlutterActivity() {
                         val limiterEnabled = (call.argument<Boolean>("limiterEnabled")) ?: true
                         val speechFocus = (call.argument<Boolean>("speechFocus")) ?: true
                         val mode = (call.argument<String>("mode")) ?: "Conversation"
+                        val bassDb = (call.argument<Double>("bassDb")) ?: 0.0
+                        val midDb = (call.argument<Double>("midDb")) ?: 0.0
+                        val trebleDb = (call.argument<Double>("trebleDb")) ?: 0.0
                         manager.setProcessingParams(
                             amplification = amplification,
                             noiseReduction = noiseReduction,
                             limiterEnabled = limiterEnabled,
                             speechFocus = speechFocus,
                             mode = mode,
+                            bassDb = bassDb,
+                            midDb = midDb,
+                            trebleDb = trebleDb,
                         )
                         result.success(null)
                     }

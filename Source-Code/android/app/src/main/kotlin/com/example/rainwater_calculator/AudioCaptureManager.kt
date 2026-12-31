@@ -67,6 +67,15 @@ class AudioCaptureManager(
     private var activeMode = "Conversation"
 
     @Volatile
+    private var bassDb = 0.0
+
+    @Volatile
+    private var midDb = 0.0
+
+    @Volatile
+    private var trebleDb = 0.0
+
+    @Volatile
     private var earphonesConnected = false
 
     private var audioRecord: AudioRecord? = null
@@ -136,12 +145,18 @@ class AudioCaptureManager(
         limiterEnabled: Boolean = true,
         speechFocus: Boolean = true,
         mode: String = "Conversation",
+        bassDb: Double = 0.0,
+        midDb: Double = 0.0,
+        trebleDb: Double = 0.0,
     ) {
         this.amplification = amplification.coerceIn(0.0, 1.0)
         this.noiseReduction = noiseReduction.coerceIn(0.0, 1.0)
         this.limiterEnabled = limiterEnabled
         this.speechFocus = speechFocus
         this.activeMode = mode
+        this.bassDb = bassDb.coerceIn(-6.0, 6.0)
+        this.midDb = midDb.coerceIn(-6.0, 6.0)
+        this.trebleDb = trebleDb.coerceIn(-6.0, 6.0)
         try {
             hardwareNoiseSuppressor?.enabled = this.noiseReduction > 0.05
         } catch (_: IllegalStateException) {
@@ -254,6 +269,11 @@ class AudioCaptureManager(
             var envelope = 0.0
             var noiseFloor = 0.008
             var smoothedGain = 1.0
+            var lowBandState = 0.0
+            var highBandPrevIn = 0.0
+            var highBandPrevOut = 0.0
+            val lowAlpha = 1.0 - exp(-2.0 * Math.PI * 250.0 / sampleRate)
+            val highCoeff = exp(-2.0 * Math.PI * 2500.0 / sampleRate)
             val attackCoeff = exp(-1.0 / (0.002 * sampleRate))
             val releaseCoeff = exp(-1.0 / (0.070 * sampleRate))
 
@@ -281,6 +301,9 @@ class AudioCaptureManager(
                 if (read > 0) {
                     val gainDb = amplification * MAX_GAIN_DB
                     val linearGain = 10.0.pow(gainDb / 20.0)
+                    val bassGain = 10.0.pow(bassDb / 20.0)
+                    val midGain = 10.0.pow(midDb / 20.0)
+                    val trebleGain = 10.0.pow(trebleDb / 20.0)
                     val suppression = noiseReduction
                     val useLimiter = limiterEnabled
                     var sumSquares = 0.0
@@ -330,7 +353,15 @@ class AudioCaptureManager(
                             denoised = speechNorm
                         }
 
-                        var amplified = denoised * linearGain
+                        // Zero-delay 3-band EQ (Bass / Midrange / Treble).
+                        lowBandState += lowAlpha * (denoised - lowBandState)
+                        val highBand = highCoeff * (highBandPrevOut + denoised - highBandPrevIn)
+                        highBandPrevIn = denoised
+                        highBandPrevOut = highBand
+                        val midBand = denoised - lowBandState - highBand
+                        val toned = (lowBandState * bassGain) + (midBand * midGain) + (highBand * trebleGain)
+
+                        var amplified = toned * linearGain
                         if (useLimiter && abs(amplified) > SOFT_KNEE_THRESHOLD) {
                             limiterEngaged = true
                             val sign = if (amplified < 0.0) -1.0 else 1.0

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../core/responsive.dart';
 import '../models/listening_mode.dart';
+import '../models/tone_settings.dart';
 import '../services/audio_capture_service.dart';
 import '../services/microphone_permission_service.dart';
 import '../services/speech_amplifier.dart';
@@ -18,6 +19,7 @@ class ListeningScreen extends StatefulWidget {
     this.onModeChanged,
     this.permissionService = const PlatformMicrophonePermissionService(),
     this.captureService = const PlatformAudioCaptureService(),
+    this.toneStore,
   });
 
   final VoidCallback? onBack;
@@ -25,6 +27,7 @@ class ListeningScreen extends StatefulWidget {
   final ValueChanged<String>? onModeChanged;
   final MicrophonePermissionService permissionService;
   final AudioCaptureService captureService;
+  final ToneSettingsStore? toneStore;
 
   @override
   State<ListeningScreen> createState() => _ListeningScreenState();
@@ -45,6 +48,8 @@ class _ListeningScreenState extends State<ListeningScreen> with WidgetsBindingOb
   double _noiseReduction = ListeningModes.conversation.noiseReduction;
   bool _limiterEnabled = ListeningModes.conversation.limiterEnabled;
   bool _speechFocus = ListeningModes.conversation.speechFocus;
+  late final ToneSettingsStore _toneStore;
+  ToneSettings _tone = TonePresets.balanced;
   late String _mode;
 
   bool get _isListening => _captureState == AudioCaptureState.running;
@@ -52,6 +57,7 @@ class _ListeningScreenState extends State<ListeningScreen> with WidgetsBindingOb
   @override
   void initState() {
     super.initState();
+    _toneStore = widget.toneStore ?? ToneSettingsStore();
     final initialPreset = ListeningModes.byName(widget.selectedMode);
     _mode = initialPreset.name;
     _amplification = initialPreset.amplification;
@@ -59,6 +65,7 @@ class _ListeningScreenState extends State<ListeningScreen> with WidgetsBindingOb
     _limiterEnabled = initialPreset.limiterEnabled;
     _speechFocus = initialPreset.speechFocus;
     WidgetsBinding.instance.addObserver(this);
+    unawaited(_loadSavedTone());
     _captureSubscription = widget.captureService.events.listen(
       _handleCaptureEvent,
       onError: (_) {
@@ -195,6 +202,9 @@ class _ListeningScreenState extends State<ListeningScreen> with WidgetsBindingOb
         limiterEnabled: _limiterEnabled,
         speechFocus: _speechFocus,
         mode: _mode,
+        bassDb: _tone.bassDb,
+        midDb: _tone.midDb,
+        trebleDb: _tone.trebleDb,
       );
       if (!mounted) return;
       setState(() {
@@ -244,6 +254,27 @@ class _ListeningScreenState extends State<ListeningScreen> with WidgetsBindingOb
     );
   }
 
+  Future<void> _loadSavedTone() async {
+    final saved = await _toneStore.load();
+    if (!mounted) return;
+    setState(() => _tone = saved);
+  }
+
+  void _selectTonePreset(ToneSettings preset) {
+    setState(() => _tone = preset);
+    _pushProcessingParams();
+  }
+
+  Future<void> _saveToneSettings() async {
+    await _toneStore.save(_tone);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(content: Text('Saved tone preset: ${_tone.presetName}.')),
+      );
+  }
+
   void _pushProcessingParams() {
     unawaited(
       widget.captureService.updateProcessingParams(
@@ -252,6 +283,9 @@ class _ListeningScreenState extends State<ListeningScreen> with WidgetsBindingOb
         limiterEnabled: _limiterEnabled,
         speechFocus: _speechFocus,
         mode: _mode,
+        bassDb: _tone.bassDb,
+        midDb: _tone.midDb,
+        trebleDb: _tone.trebleDb,
       ),
     );
   }
@@ -643,10 +677,125 @@ class _ListeningScreenState extends State<ListeningScreen> with WidgetsBindingOb
                   ],
                 ),
               ),
+              const SizedBox(height: AppSpacing.xxl),
+              AppSectionHeader(
+                title: 'Tone & Equalizer',
+                subtitle: 'Active preset: ${_tone.presetName}',
+                trailing: TextButton.icon(
+                  onPressed: _saveToneSettings,
+                  icon: const Icon(Icons.save_outlined, size: 18),
+                  label: const Text('Save'),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              Wrap(
+                spacing: AppSpacing.sm,
+                runSpacing: AppSpacing.sm,
+                children: [
+                  for (final preset in TonePresets.all)
+                    ChoiceChip(
+                      label: Text(preset.presetName),
+                      selected: _tone.presetName == preset.presetName,
+                      onSelected: (_) => _selectTonePreset(preset),
+                    ),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.md),
+              AppSurfaceCard(
+                padding: const EdgeInsets.all(AppSpacing.xl),
+                child: Column(
+                  children: [
+                    _ToneSliderRow(
+                      label: 'Bass',
+                      frequency: '120 Hz',
+                      valueDb: _tone.bassDb,
+                      onChanged: (v) {
+                        setState(() => _tone = _tone.copyWith(presetName: 'Custom', bassDb: v));
+                        _pushProcessingParams();
+                      },
+                    ),
+                    const Divider(height: AppSpacing.lg),
+                    _ToneSliderRow(
+                      label: 'Midrange',
+                      frequency: '1 kHz',
+                      valueDb: _tone.midDb,
+                      onChanged: (v) {
+                        setState(() => _tone = _tone.copyWith(presetName: 'Custom', midDb: v));
+                        _pushProcessingParams();
+                      },
+                    ),
+                    const Divider(height: AppSpacing.lg),
+                    _ToneSliderRow(
+                      label: 'Treble',
+                      frequency: '4 kHz',
+                      valueDb: _tone.trebleDb,
+                      onChanged: (v) {
+                        setState(() => _tone = _tone.copyWith(presetName: 'Custom', trebleDb: v));
+                        _pushProcessingParams();
+                      },
+                    ),
+                  ],
+                ),
+              ),
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+class _ToneSliderRow extends StatelessWidget {
+  const _ToneSliderRow({
+    required this.label,
+    required this.frequency,
+    required this.valueDb,
+    required this.onChanged,
+  });
+
+  final String label;
+  final String frequency;
+  final double valueDb;
+  final ValueChanged<double> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    final formatted = valueDb >= 0
+        ? '+${valueDb.toStringAsFixed(1)} dB'
+        : '${valueDb.toStringAsFixed(1)} dB';
+
+    return Row(
+      children: [
+        SizedBox(
+          width: 86,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label, style: textTheme.titleSmall?.copyWith(color: colors.onSurface)),
+              Text(frequency, style: textTheme.bodySmall),
+            ],
+          ),
+        ),
+        Expanded(
+          child: Slider(
+            value: valueDb,
+            min: ToneSettings.minDb,
+            max: ToneSettings.maxDb,
+            divisions: 24,
+            onChanged: onChanged,
+          ),
+        ),
+        SizedBox(
+          width: 64,
+          child: Text(
+            formatted,
+            textAlign: TextAlign.end,
+            style: textTheme.labelMedium?.copyWith(color: colors.primary),
+          ),
+        ),
+      ],
     );
   }
 }

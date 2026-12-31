@@ -72,6 +72,9 @@ class _FakeAudioCaptureService extends AudioCaptureService {
     bool limiterEnabled = true,
     bool speechFocus = true,
     String mode = 'Conversation',
+    double bassDb = 0.0,
+    double midDb = 0.0,
+    double trebleDb = 0.0,
   }) async {
     lastAmplification = amplification;
     lastNoiseReduction = noiseReduction;
